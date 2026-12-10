@@ -3,7 +3,7 @@ numpy 1.26.4
 scipy 1.13.1
 pandas 2.2.3
 pyarrow 19.0.1
-matplotlib 3.10.8   (Figures 1, A1 and B1 use LaTeX text rendering when latex is installed, matplotlib's mathtext otherwise)
+matplotlib 3.10.8   (the figures use LaTeX text rendering when latex is installed, matplotlib's mathtext otherwise)
 astropy 6.1.7
 astropy_healpix 1.1.2
 astroquery 0.4.11  (only code/01_query_gaia.py)
