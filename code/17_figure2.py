@@ -91,7 +91,7 @@ if shutil.which('latex'):
     plt.rcParams.update({'text.usetex': True, 'text.latex.preamble': r'\usepackage{bm}\renewcommand{\seriesdefault}{\bfdefault}\boldmath'})
 else:
     plt.rcParams.update({'font.serif': ['cmr10'], 'mathtext.fontset': 'cm', 'axes.formatter.use_mathtext': True})
-GAP = r'\quad ' if plt.rcParams['text.usetex'] else '  '     # LaTeX collapses repeated spaces
+GAP = ': '      # between the group name and its dispersion
 YMIN = -0.7
 YMAX = 1.85
 XMIN = 0.0025
