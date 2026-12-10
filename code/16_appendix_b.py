@@ -58,23 +58,24 @@ print('median ratio %.2f; within 30%%: %d of %d; with v sin i >= 3 km/s: %d of %
 print('ratio near 2 (1.5-2.5): %d; near 0.5 (0.375-0.625): %d' % (aligned.ratio.between(1.5, 2.5).sum(), aligned.ratio.between(0.375, 0.625).sum()))
 # Figure of Appendix B
 plt.rcParams.update(plt.rcParamsDefault)
+# same style as Figure 1: the figure is drawn at 0.85 of the width of Figure 1, matching its 0.85 textwidth in the Letter
 plt.rcParams.update({'font.family': 'serif', 'font.weight': 'bold', 'axes.labelweight': 'bold', 'axes.titleweight': 'bold',
-                     'font.size': 11, 'axes.labelsize': 12, 'xtick.labelsize': 10, 'ytick.labelsize': 10,
-                     'axes.linewidth': 2.0, 'axes.unicode_minus': False, 'savefig.dpi': 300})
+                     'font.size': 17, 'axes.labelsize': 17, 'xtick.labelsize': 17, 'ytick.labelsize': 17,
+                     'axes.linewidth': 1.1, 'axes.unicode_minus': False, 'savefig.dpi': 300})
 os.environ['PATH'] = os.environ['PATH'] + os.pathsep + '/Library/TeX/texbin'     # MacTeX, when not already on the PATH
 if shutil.which('latex'):
     plt.rcParams.update({'text.usetex': True, 'text.latex.preamble': r'\usepackage{bm}\renewcommand{\seriesdefault}{\bfdefault}\boldmath'})
 else:
     plt.rcParams.update({'font.serif': ['cmr10'], 'mathtext.fontset': 'cm', 'axes.formatter.use_mathtext': True})
 
-figure, (left, right) = plt.subplots(1, 2, figsize=(7.2, 3.2), gridspec_kw={'wspace': 0.32})
+figure, (left, right) = plt.subplots(1, 2, figsize=(14.45, 6.2), gridspec_kw={'wspace': 0.25})
 line = np.logspace(-0.5, 2.5, 50)
-left.plot(line, 0.7 * line, color='0.4', ls='--', lw=0.9, zorder=0, label=r'$\pm30$\%' if plt.rcParams['text.usetex'] else r'$\pm30$%')
-left.plot(line, 1.3 * line, color='0.4', ls='--', lw=0.9, zorder=0)
-left.plot(line, line, 'k-', lw=1, label='1:1')
-left.errorbar(aligned.veq, aligned.vsini, xerr=aligned.veq * aligned.veq_relerr, yerr=aligned.vsini_err, fmt='o', ms=4, color='#90b3d6',   # #2166ac at alpha 0.5 on white, opaque
-              mec='k', mew=1, ecolor='0.6', elinewidth=0.8, capsize=0)
-left.axhline(VSINI_RELIABLE, color='0.5', ls=':', lw=0.9)
+left.plot(line, 0.7 * line, color='0.4', ls='--', lw=1.6, zorder=0, label=r'$\pm30$\%' if plt.rcParams['text.usetex'] else r'$\pm30$%')
+left.plot(line, 1.3 * line, color='0.4', ls='--', lw=1.6, zorder=0)
+left.plot(line, line, 'k-', lw=1.8, label='1:1')
+left.errorbar(aligned.veq, aligned.vsini, xerr=aligned.veq * aligned.veq_relerr, yerr=aligned.vsini_err, fmt='o', ms=9, color='#90b3d6',   # #2166ac at alpha 0.5 on white, opaque
+              mec='k', mew=1.125, ecolor='0.6', elinewidth=1.5, capsize=0)
+left.axhline(VSINI_RELIABLE, color='0.5', ls=':', lw=1.6)
 left.set_xscale('log')
 left.set_yscale('log')
 left.set_xlim(0.5, 300)
@@ -85,12 +86,14 @@ left.set_xticks([1, 10, 100])
 left.set_xticklabels(['1', '10', '100'])
 left.set_xlabel(r'$2\pi R_\star/P_{\rm rot}$ (km s$^{-1}$)')
 left.set_ylabel(r'$v\sin i_\star$ (km s$^{-1}$)')
-left.legend(loc='upper left', fontsize=8, frameon=False)
+left.legend(loc='upper left', fontsize=15, frameon=False)
+left.text(0.96, 0.05, '(a)', transform=left.transAxes, ha='right', va='bottom', fontsize=18)
 
 bins = np.logspace(np.log10(0.2), np.log10(5), 22)
-right.axvline(0.7, color='0.4', ls='--', lw=0.9, zorder=0)
-right.axvline(1.3, color='0.4', ls='--', lw=0.9, zorder=0)
-right.hist(aligned.ratio, bins=bins, histtype='stepfilled', facecolor='#90b3d6', edgecolor='k', linewidth=1, zorder=3)
+right.axvline(0.7, color='0.4', ls='--', lw=1.6, zorder=0)
+right.axvline(1.3, color='0.4', ls='--', lw=1.6, zorder=0)
+right.hist(aligned.ratio, bins=bins, histtype='stepfilled', facecolor='#90b3d6', edgecolor='k', linewidth=1.5, zorder=3)
+right.text(0.96, 0.95, '(b)', transform=right.transAxes, ha='right', va='top', fontsize=18)
 right.set_xscale('log')
 right.set_xlim(0.2, 5)
 right.set_ylim(0, 11.5)
@@ -99,9 +102,9 @@ right.set_xticklabels(['0.3', '0.5', '1', '2', '3'])
 right.set_xlabel(r'$v\sin i_\star\,/\,(2\pi R_\star/P_{\rm rot})$')
 right.set_ylabel('Number of hosts')
 for axis in (left, right):
-    axis.tick_params(which='both', direction='in', top=True, right=True, labelsize=10, width=1)
-    axis.tick_params(which='major', length=4)
-    axis.tick_params(which='minor', length=2)
+    axis.tick_params(which='both', direction='in', top=True, right=True, labelsize=17, width=1.1)
+    axis.tick_params(which='major', length=7)
+    axis.tick_params(which='minor', length=4)
 
 figure.savefig(OUT / 'fig_tars_vsini.pdf', bbox_inches='tight')
 figure.savefig(OUT / 'fig_tars_vsini.png', bbox_inches='tight')
