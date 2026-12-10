@@ -61,6 +61,13 @@ def soft(colour):
     return tuple(SOFT * rgb + (1 - SOFT))
 
 
+def interval_text(median, upper, lower):
+    """The interval as in the text: a symmetric one as +/-."""
+    if upper == lower:
+        return r'$%d^\circ\pm%d^\circ$' % (median, upper)
+    return r'$%d^{+%d}_{-%d}\,^\circ$' % (median, upper, lower)
+
+
 def posterior(name):
     """Posterior density of the dispersion for beta = 1, as in 13_dispersion.py."""
     d = json.loads(Path(OUT / 'sims' / ('slopes_%s_beta1.00.json' % name)).read_text())
@@ -73,15 +80,16 @@ def posterior(name):
     return density / TRAPEZOID(density, FINE)
 
 
-plt.rcParams.update({'font.size': 17, 'font.family': 'serif', 'font.weight': 'bold', 'axes.labelweight': 'bold', 'axes.labelsize': 19,
-                     'xtick.labelsize': 16, 'ytick.labelsize': 16, 'mathtext.fontset': 'custom', 'mathtext.rm': 'serif:bold',
+plt.rcParams.update({'font.size': 17, 'font.family': 'serif', 'font.weight': 'bold', 'axes.labelweight': 'bold', 'axes.labelsize': 17,
+                     'xtick.labelsize': 17, 'ytick.labelsize': 17, 'mathtext.fontset': 'custom', 'mathtext.rm': 'serif:bold',
                      'mathtext.it': 'serif:italic:bold', 'mathtext.bf': 'serif:bold', 'xtick.direction': 'in', 'ytick.direction': 'in', 'axes.linewidth': 1.3})
 YMIN = -0.7
 YMAX = 1.85
 XMIN = 0.0025
 XMAX = q.max() * 1.35
 GROUPS = (('giant_planets', BLUE, 'Giant planets', XMIN, Q_GP), ('brown_dwarfs', PURPLE, 'Brown dwarfs', Q_GP, Q_STARS), ('stellar_companions', RED, 'Stellar companions', Q_STARS, XMAX))
-fig, (left, right) = plt.subplots(1, 2, figsize=(15.5, 4.8), gridspec_kw={'wspace': 0.035, 'width_ratios': [1.0, 0.72]})
+# the width of Figure 1, so that the text has the same size in print
+fig, (left, right) = plt.subplots(1, 2, figsize=(17, 5.27), gridspec_kw={'wspace': 0.035, 'width_ratios': [1.0, 0.72]})
 
 # ---- left: slope against mass ratio ----
 for name, colour, label, lo, hi in GROUPS:
@@ -110,7 +118,7 @@ for row_number, (name, colour, label, lo, hi) in enumerate(GROUPS):
     median = int(np.floor(values['median'] + 0.5))          # rounded half up, as in Table 1
     upper = int(np.floor(values['hi68'] + 0.5)) - median
     lower = median - int(np.floor(values['lo68'] + 0.5))
-    text = r'%s  $%d^{+%d}_{-%d}\,^\circ$' % (label, median, upper, lower)
+    text = '%s  %s' % (label, interval_text(median, upper, lower))
     right.text(0.97, 0.93 - 0.115 * row_number, text, color=colour, fontsize=15, ha='right', va='center', transform=right.transAxes)
 # giant planets and brown dwarfs together (the result quoted in the abstract), in black
 density = posterior('q_below_0.1')
@@ -120,7 +128,7 @@ values = table['q_below_0.1_beta1.00']['FW']
 median = int(np.floor(values['median'] + 0.5))
 upper = int(np.floor(values['hi68'] + 0.5)) - median
 lower = median - int(np.floor(values['lo68'] + 0.5))
-right.text(0.97, 0.93 - 0.115 * len(GROUPS), r'Both below $q=0.1$  $%d^{+%d}_{-%d}\,^\circ$' % (median, upper, lower), color='k', fontsize=15,
+right.text(0.97, 0.93 - 0.115 * len(GROUPS), r'Both below $q=0.1$  ' + interval_text(median, upper, lower), color='k', fontsize=15,
            ha='right', va='center', transform=right.transAxes)
 right.set_xlim(0, 120)
 right.set_ylim(0, top * 1.12)
