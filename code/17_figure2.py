@@ -4,6 +4,9 @@
 resamples. Right: posterior of the obliquity dispersion of the three groups and of the giant planets and brown dwarfs together (dashed black; beta = 1, prior of Fabrycky & Winn 2009), computed
 as in 13_dispersion.py, with the medians and 68% intervals of Table 1 read from outputs/dispersion.json.
 Writes outputs/fig_slope_vs_q.pdf and outputs/figure2.json. Run from the top-level directory after 13_dispersion.py:  python code/17_figure2.py"""
+import os
+import shutil
+
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -80,9 +83,15 @@ def posterior(name):
     return density / TRAPEZOID(density, FINE)
 
 
+# same style as Figure 1: LaTeX with bold Computer Modern when latex is installed, matplotlib's mathtext otherwise
+os.environ['PATH'] = os.environ['PATH'] + os.pathsep + '/Library/TeX/texbin'     # MacTeX, when not already on the PATH
 plt.rcParams.update({'font.size': 17, 'font.family': 'serif', 'font.weight': 'bold', 'axes.labelweight': 'bold', 'axes.labelsize': 17,
-                     'xtick.labelsize': 17, 'ytick.labelsize': 17, 'mathtext.fontset': 'custom', 'mathtext.rm': 'serif:bold',
-                     'mathtext.it': 'serif:italic:bold', 'mathtext.bf': 'serif:bold', 'xtick.direction': 'in', 'ytick.direction': 'in', 'axes.linewidth': 1.3})
+                     'xtick.labelsize': 17, 'ytick.labelsize': 17, 'xtick.direction': 'in', 'ytick.direction': 'in', 'axes.linewidth': 1.3})
+if shutil.which('latex'):
+    plt.rcParams.update({'text.usetex': True, 'text.latex.preamble': r'\usepackage{bm}\renewcommand{\seriesdefault}{\bfdefault}\boldmath'})
+else:
+    plt.rcParams.update({'font.serif': ['cmr10'], 'mathtext.fontset': 'cm', 'axes.formatter.use_mathtext': True})
+GAP = r'\quad ' if plt.rcParams['text.usetex'] else '  '     # LaTeX collapses repeated spaces
 YMIN = -0.7
 YMAX = 1.85
 XMIN = 0.0025
@@ -118,7 +127,7 @@ for row_number, (name, colour, label, lo, hi) in enumerate(GROUPS):
     median = int(np.floor(values['median'] + 0.5))          # rounded half up, as in Table 1
     upper = int(np.floor(values['hi68'] + 0.5)) - median
     lower = median - int(np.floor(values['lo68'] + 0.5))
-    text = '%s  %s' % (label, interval_text(median, upper, lower))
+    text = '%s%s%s' % (label, GAP, interval_text(median, upper, lower))
     right.text(0.97, 0.93 - 0.115 * row_number, text, color=colour, fontsize=15, ha='right', va='center', transform=right.transAxes)
 # giant planets and brown dwarfs together (the result quoted in the abstract), in black
 density = posterior('q_below_0.1')
@@ -128,7 +137,7 @@ values = table['q_below_0.1_beta1.00']['FW']
 median = int(np.floor(values['median'] + 0.5))
 upper = int(np.floor(values['hi68'] + 0.5)) - median
 lower = median - int(np.floor(values['lo68'] + 0.5))
-right.text(0.97, 0.93 - 0.115 * len(GROUPS), r'Both below $q=0.1$  ' + interval_text(median, upper, lower), color='k', fontsize=15,
+right.text(0.97, 0.93 - 0.115 * len(GROUPS), r'Both below $q=0.1$' + GAP + interval_text(median, upper, lower), color='k', fontsize=15,
            ha='right', va='center', transform=right.transAxes)
 right.set_xlim(0, 120)
 right.set_ylim(0, top * 1.12)
