@@ -1,0 +1,160 @@
+"""Simulated amplitude slopes for a grid of obliquity dispersions (Section 3.3 and Appendix C).
+
+For each dispersion sigma, the obliquities follow a Fisher distribution (kappa = sigma^-2, sigma in rad) about the orbit normal,
+with a random azimuth. The true orbital inclination scatters about the Gaia value by its error. An active host has the latent
+log amplitude y* = g.z + beta log10 sin i_star + s eps; it is detected when y* exceeds the TESS threshold. The simulated
+residual is beta log10 sin i_star + s eps (field stars with the same covariates and isotropic spins define the reference).
+The selection parameters g, s and the activity parameters are the posterior medians of the fit at this beta
+(data/selection/draws/, common.selection_medians), z = (1, T mag, Teff) (common.selection_covariates), and the threshold from
+data/selection/detection_threshold.json (2.5th percentile of field log amplitudes in 0.5-mag bins).
+With --nuisance draws each simulated sample instead uses a random posterior draw of the selection parameters refitted at this
+beta on the amplitude-test hosts, which marginalises the simulated slopes over the uncertainty of the selection model.
+With --reference detected the median simulated amplitude of detected field stars with the covariates of each host and isotropic
+spins is subtracted, as the field-star reference of the data does (Appendix C).
+Each simulated sample is measured like the data (Theil-Sen slope of the detected hosts).
+
+Usage (from the top-level directory):
+    python code/12_simulate_slopes.py --set giant_planets --beta 1.0
+    python code/12_simulate_slopes.py --set giant_planets --beta 1.0 --scatter 0.18 --tag s0.18      # sensitivity variants
+    python code/12_simulate_slopes.py --set giant_planets --beta 1.0 --grid fine --tag fine           # 1-deg grid below 40 deg
+Sets: giant_planets, brown_dwarfs, q_below_0.1 (each group with its own selection model), stellar_companions.
+Writes outputs/sims/slopes_<set>_beta<beta>[_<tag>].json"""
+import argparse
+import json
+from pathlib import Path
+import multiprocessing as mp
+import time
+
+import numpy as np
+
+from common import DATA, OUT, PROT_MIN, N_CPU, groups, quality_bad, kept_if_detected, amplitude_hosts, theil_sen, selection_covariates, selection_medians
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--set', required=True, choices=['giant_planets', 'brown_dwarfs', 'q_below_0.1', 'stellar_companions'])
+parser.add_argument('--beta', type=float, default=1.0)
+parser.add_argument('--nsim', type=int, default=1000)
+parser.add_argument('--scatter', type=float, default=None, help='replace the fitted scatter s (dex)')
+parser.add_argument('--shift', type=float, default=0.0, help='shift of the mean log amplitude relative to the threshold (dex)')
+parser.add_argument('--grid', choices=['standard', 'fine'], default='standard')
+parser.add_argument('--percentile', choices=['2.5', '1.0'], default='2.5', help='percentile of the field amplitudes used as the detection threshold')
+parser.add_argument('--nuisance', choices=['median', 'draws'], default='median',
+                    help="'median': posterior medians of the fit at this beta (Table 1). 'draws': every simulated sample uses a random posterior "
+                         "draw of the selection parameters refitted at this beta (data/selection/draws/, fit_selection.py)")
+parser.add_argument('--reference', choices=['none', 'detected'], default='none',
+                    help="'detected': subtract from every simulated amplitude the median of detected field stars with the covariates of "
+                         "the host and isotropic spins under the same model, as the field-star reference of the data does")
+parser.add_argument('--tag', default='')
+parser.add_argument('--overwrite', action='store_true', help='allow replacing an existing file made with more simulations')
+args = parser.parse_args()
+if (args.nuisance != 'median' or args.reference != 'none' or args.percentile != '2.5' or args.scatter is not None or args.shift != 0.0 or args.grid != 'standard') and not args.tag:
+    parser.error('give --tag for any variant, so that the files of the adopted analysis are not overwritten')
+
+PARTS_OF = {'giant_planets': ['giant_planets'], 'brown_dwarfs': ['brown_dwarfs'], 'q_below_0.1': ['giant_planets', 'brown_dwarfs'],
+            'stellar_companions': ['stellar_companions']}
+THRESHOLD = json.loads(Path(DATA / 'selection' / 'detection_threshold.json').read_text())[args.percentile]
+G = groups()
+
+
+def detected_reference(mean0, s, level, n_field=4000, seed=12345):
+    """Median simulated amplitude (without the covariate term) of detected field stars with isotropic spins, per host.
+    The field-star reference of the data is the median of detected rotators, which this term reproduces in the simulation."""
+    rng = np.random.default_rng(seed)
+    out = np.zeros_like(mean0)
+    for row in range(mean0.shape[0]):
+        sin_iso = np.sqrt(1.0 - rng.uniform(-1, 1, (n_field, 1)) ** 2)
+        response = args.beta * np.log10(np.clip(sin_iso, 1e-3, 1)) + s[row] * rng.normal(size=(n_field, mean0.shape[1]))
+        response[mean0[row][None, :] + response <= level[None, :]] = np.nan
+        out[row] = np.nanmedian(response, axis=0)
+    return out
+
+
+PARTS = []
+observed_parts = []
+for name in PARTS_OF[args.set]:
+    h = G[name]
+    h = h[~quality_bad(h)].reset_index(drop=True)
+    if args.nuisance == 'median':
+        nu = {k: np.array([v]) for k, v in selection_medians(name, args.beta).items()}
+    else:
+        nu = {k: np.array(v) for k, v in json.loads((DATA / 'selection' / 'draws' / ('nuisance_%s_beta%.2f.json' % (name, args.beta))).read_text())['draws'].items()}
+    fit = h[kept_if_detected(h) & ~((h.rot_detected == 1) & (h.prot < PROT_MIN))]      # the hosts of the selection fit, which standardises v_tan the same way
+    cov = selection_covariates(h)
+    vel = np.nan_to_num((h.vtan.values - np.nanmean(fit.vtan.values)) / np.nanstd(fit.vtan.values))
+    # one row per posterior draw of the selection parameters (a single row for the medians)
+    mean0 = np.column_stack([nu['g%d' % k] for k in range(cov.shape[1])]) @ cov.T + args.shift
+    s = np.exp(nu['log_s']) if args.scatter is None else np.full(len(nu['log_s']), args.scatter)
+    p_active = 1.0 / (1.0 + np.exp(-(nu['a0'][:, None] + nu['a1'][:, None] * vel[None, :])))
+    level = np.interp(h.t4_Tmag.values, THRESHOLD['tmag'], THRESHOLD['log_amp'])
+    reference = np.zeros_like(mean0)
+    if args.reference == 'detected':
+        reference = detected_reference(mean0, s, level)
+    PARTS.append((h.inclination.values, h.inclination_error.fillna(0).values, mean0, s, p_active, level, reference, kept_if_detected(h).values))
+    observed_parts.append(amplitude_hosts(G[name]))
+obs_x = np.concatenate([d.log_sin_i.values for d in observed_parts])
+obs_y = np.concatenate([d.amp_resid.values for d in observed_parts])
+OBSERVED = theil_sen(obs_x, obs_y)
+
+
+def one(task):
+    truth, seed = task
+    rng = np.random.default_rng(seed)
+    xs = []
+    ys = []
+    for inc, inc_err, mean0_draws, s_draws, p_active_draws, level, reference_draws, kept in PARTS:
+        n = len(inc)
+        draw = rng.integers(len(s_draws))
+        mean0, s, p_active = mean0_draws[draw], s_draws[draw], p_active_draws[draw]
+        i_true = np.deg2rad(inc + inc_err * rng.normal(size=n))
+        if truth == 'iso':
+            cos_psi = rng.uniform(-1, 1, n)
+        elif truth == 0:
+            cos_psi = np.ones(n)
+        else:
+            kappa = 1.0 / np.deg2rad(truth) ** 2
+            u = rng.random(n)
+            cos_psi = np.clip(1.0 + np.log(u + (1.0 - u) * np.exp(-2.0 * kappa)) / kappa, -1, 1)
+        sin_psi = np.sqrt(1 - cos_psi ** 2)
+        cos_star = cos_psi * np.cos(i_true) + sin_psi * np.sin(i_true) * np.cos(2 * np.pi * rng.random(n))
+        log_sin_star = args.beta * np.log10(np.clip(np.sqrt(np.clip(1 - cos_star ** 2, 0, 1)), 1e-3, 1))
+        noise = s * rng.normal(size=n)
+        detected = (rng.random(n) < p_active) & (mean0 + log_sin_star + noise > level) & kept & np.isfinite(reference_draws[draw])
+        xs.append(np.log10(np.clip(np.abs(np.sin(np.deg2rad(inc))), 1e-3, 1))[detected])
+        ys.append((log_sin_star + noise - reference_draws[draw])[detected])
+    x = np.concatenate(xs)
+    y = np.concatenate(ys)
+    return truth, theil_sen(x, y) if len(x) > 5 else np.nan
+
+
+if __name__ == '__main__':
+    if args.grid == 'standard':
+        truths = list(range(0, 42, 2)) + [45, 50, 55, 60, 70, 80, 90, 100, 120, 150, 180, 'iso']
+    else:
+        truths = list(range(0, 41, 1)) + [45, 50, 55, 60, 70, 80, 90, 100, 120, 150, 180, 'iso']
+    start = time.time()
+    stride = max(10_000, args.nsim)          # seeds never overlap between grid points
+    tasks = [(t, stride * k + r) for k, t in enumerate(truths) for r in range(args.nsim)]
+    with mp.get_context('fork').Pool(N_CPU) as pool:
+        res = pool.map(one, tasks, chunksize=50)
+    sims = {str(t): [round(float(v), 4) for tt, v in res if tt == t and np.isfinite(v)] for t in truths}
+    # a simulated sample fails when it has too few detected hosts for a slope; the distributions are conditional on success,
+    # so the number of failures is recorded and a grid point with more than 5% failures stops the run
+    valid = {k: len(v) for k, v in sims.items()}
+    bad = {k: n for k, n in valid.items() if n < 0.95 * args.nsim}
+    if bad:
+        raise SystemExit('too many failed simulated samples (valid of %d): %s' % (args.nsim, bad))
+    (OUT / 'sims').mkdir(exist_ok=True)
+    name = 'slopes_%s_beta%.2f%s.json' % (args.set, args.beta, ('_' + args.tag) if args.tag else '')
+    target = OUT / 'sims' / name
+    if target.exists() and not args.overwrite:
+        previous = json.loads(Path(target).read_text())['meta'].get('nsim', 0)
+        if previous > args.nsim:
+            raise SystemExit('%s holds %d simulations per point; refusing to replace it with %d (use --tag or --overwrite)' % (target, previous, args.nsim))
+    meta = {'set': args.set, 'beta': args.beta, 'nsim': args.nsim, 'scatter': args.scatter, 'shift': args.shift, 'grid': args.grid,
+            'nuisance': args.nuisance, 'percentile': args.percentile, 'reference': args.reference, 'seed_scheme': 'max(10000, nsim) * grid index + sample index',
+            'valid_per_point': valid, 'scatter_used': [float(np.median(p[3])) for p in PARTS]}
+    tmp = target.with_suffix('.tmp')
+    with open(tmp, 'w') as handle:
+        json.dump({'observed': OBSERVED, 'meta': meta, 'sims': sims}, handle)
+    tmp.replace(target)
+    print('%s: observed slope %.3f | aligned %.3f | isotropic %.3f | %d sims in %.0f s -> outputs/sims/%s' % (
+        args.set, OBSERVED, np.mean(sims['0']), np.mean(sims['iso']), len(res), time.time() - start, name), flush=True)

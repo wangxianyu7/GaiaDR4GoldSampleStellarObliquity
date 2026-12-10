@@ -1,0 +1,1 @@
+SELECT c.source_id,r.mh_gspspec_calib,r.teff_gspspec_calib,r.logg_gspspec_calib,x.teff_gspphot FROM gaiadr4.nss_orbital_alternative_validation_criteria_k1_a0 c LEFT JOIN gaiadr4.ap_rvs r ON c.source_id=r.source_id LEFT JOIN gaiadr4.ap_xp x ON c.source_id=x.source_id WHERE c.p_dark>=0.5 AND c.c_bright<0.1 AND c.m2_dark<250
