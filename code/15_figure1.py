@@ -11,7 +11,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-from common import DATA, OUT, PROT_MIN, groups, amplitude_hosts, kept_if_detected, quality_bad, selection_covariates, selection_medians
+from common import DATA, OUT, PROT_MIN, LOG_P_CENTRE, groups, amplitude_hosts, kept_if_detected, quality_bad, selection_covariates, selection_medians, twin_log_periods, period_weights
 G = groups()
 
 os.environ['PATH'] = os.environ['PATH'] + os.pathsep + '/Library/TeX/texbin'     # MacTeX, when not already on the PATH
@@ -45,24 +45,28 @@ def aligned_prediction(group, beta, n_rep=200, n_field=200):
     vel = np.nan_to_num((hosts.vtan.values - np.nanmean(fit.vtan.values)) / np.nanstd(fit.vtan.values))
     mean0 = cov @ np.array([nu['g%d' % k] for k in range(cov.shape[1])])
     s = np.exp(nu['log_s'])
+    c_p = nu.get('cP', 0.0)
+    twins = twin_log_periods(hosts)
+    cdf = np.cumsum(period_weights(mean0, c_p, s, beta, np.interp(hosts.t4_Tmag.values, THR['tmag'], THR['log_amp']), twins), axis=1)
     p_active = 1.0 / (1.0 + np.exp(-(nu['a0'] + nu['a1'] * vel)))
     level = np.interp(hosts.t4_Tmag.values, THR['tmag'], THR['log_amp'])
-    # matched field stars: isotropic spins with the same covariates, median log amplitude of those detected (the data use the
-    # median of the matched field rotators, code/03_build_sample.py)
-    cos_f = rng.uniform(0, 1, (n, n_field))
-    y_f = mean0[:, None] + beta * np.log10(np.clip(np.sqrt(1 - cos_f ** 2), 1e-3, 1)) + s * rng.normal(size=(n, n_field))
-    det_f = y_f > level[:, None]
-    with np.errstate(all='ignore'), __import__('warnings').catch_warnings():
-        __import__('warnings').simplefilter('ignore', RuntimeWarning)
-        field_median = np.nanmedian(np.where(det_f, y_f, np.nan), axis=1)
+    # matched field stars: isotropic spins with the same covariates and period, median log amplitude of those detected (the
+    # data use the median of the field rotators matched in Teff, period and T mag, code/03_build_sample.py); tabulated against
+    # the distance of the mean log amplitude above the threshold
+    response = beta * np.log10(np.clip(np.sqrt(1 - rng.uniform(0, 1, n_field * 50) ** 2), 1e-3, 1)) + s * rng.normal(size=n_field * 50)
+    grid = np.linspace(-4, 4, 161)
+    table = np.array([np.median(response[d + response > 0]) if np.sum(d + response > 0) >= 50 else np.nan for d in grid])
     kept = kept_if_detected(hosts).values      # the quality rules, as in the main simulations (code/12_simulate_slopes.py)
     folded = np.minimum(hosts.inclination.values, 180 - hosts.inclination.values)
     err = hosts.inclination_error.fillna(0).values
     xs, rs, es = [], [], []
     for _ in range(n_rep):
         i_true = np.deg2rad(hosts.inclination.values + hosts.inclination_error.fillna(0).values * rng.normal(size=n))
-        y = mean0 + beta * np.log10(np.clip(np.abs(np.sin(i_true)), 1e-3, 1)) + s * rng.normal(size=n)
-        det = (rng.random(n) < p_active) & (y > level) & det_f.any(axis=1) & kept
+        node = np.minimum((cdf < rng.random((n, 1)) * cdf[:, -1:]).sum(axis=1), cdf.shape[1] - 1)
+        period_term = c_p * (twins[np.arange(n), node] - LOG_P_CENTRE)
+        y = mean0 + period_term + beta * np.log10(np.clip(np.abs(np.sin(i_true)), 1e-3, 1)) + s * rng.normal(size=n)
+        field_median = mean0 + period_term + np.interp(mean0 + period_term - level, grid, table, left=np.nan, right=np.nan)
+        det = (rng.random(n) < p_active) & (y > level) & np.isfinite(field_median) & kept
         xs.append(folded[det])
         rs.append((y - field_median)[det])
         es.append(err[det])

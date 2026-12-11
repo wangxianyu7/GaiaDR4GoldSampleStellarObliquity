@@ -88,6 +88,38 @@ def selection_medians(group, beta):
     return json.loads(Path(path).read_text())['median']
 
 
+# ---- rotation period in the selection model (Section 3.3) ----
+LOG_P_CENTRE = 1.1             # log10 P (d) about which the period dependence of the amplitude is centred
+N_TWINS = 200                  # field rotators nearest in Teff and T mag that supply the period distribution of a host
+ISO_LOG_SIN = np.log10(np.sqrt(1 - ((np.arange(16) + 0.5) / 16) ** 2))     # isotropic inclinations, cos i uniform
+_TWIN_FIELD = {}
+
+
+def twin_log_periods(h, k=N_TWINS):
+    """log10 periods of the k TARS field rotators nearest to each host in (Teff / 100 K, T / 0.3 mag), from the pool of the
+    amplitude references (single period, RUWE < 1.25) with periods of PROT_MIN to 40 d. Shape (hosts, k).
+    These are periods of detected field rotators; the selection model reweights them by the inverse probability of detection
+    (period_weights) to obtain the period distribution of active hosts."""
+    from scipy.spatial import cKDTree
+    if not _TWIN_FIELD:
+        field = pd.read_parquet(DATA / 'tars' / 'tars_field_rotators.parquet')
+        field = field[(field.ruwe < 1.25) & (~field.flag_multiple_periods.astype(bool)) & field.adopted_period.between(PROT_MIN, 40)]
+        _TWIN_FIELD['tree'] = cKDTree(np.column_stack([field.teff.values / 100.0, field.Tmag.values / 0.3]))
+        _TWIN_FIELD['log_p'] = np.log10(field.adopted_period.values)
+    _, index = _TWIN_FIELD['tree'].query(np.column_stack([h.t4_teff.values / 100.0, h.t4_Tmag.values / 0.3]), k=k)
+    return _TWIN_FIELD['log_p'][index]
+
+
+def period_weights(mean0, c_p, s, beta, level, log_p):
+    """Weights of the period nodes log_p (hosts, nodes) that turn the detected-field period distribution into that of active
+    hosts: the inverse probability that a star with this period and isotropic orientation is detected, normalised per host."""
+    from scipy.special import ndtr
+    mean = mean0[:, None, None] + c_p * (log_p[:, :, None] - LOG_P_CENTRE) + beta * ISO_LOG_SIN[None, None, :]
+    p_detect = ndtr((mean - level[:, None, None]) / s).mean(axis=2)
+    w = 1.0 / np.clip(p_detect, 1e-6, None)
+    return w / w.sum(axis=1, keepdims=True)
+
+
 def kept_if_detected(h):
     """True for hosts that the quality rules would keep if their rotation were detected. Used by the simulations, which may
     'detect' hosts that are undetected in the data. Rule 2 (contamination ratio) applies to every host; rule 1 needs the

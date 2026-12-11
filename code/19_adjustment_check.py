@@ -81,7 +81,7 @@ for k, key in enumerate(('giant_planets', 'brown_dwarfs', 'q_below_0.1', 'stella
 print('\n== Does the selection model reproduce the inclination correlations of the detected giant-planet hosts?')
 import json
 from pathlib import Path
-from common import DATA, PROT_MIN, kept_if_detected, quality_bad, selection_covariates, selection_medians
+from common import DATA, PROT_MIN, LOG_P_CENTRE, kept_if_detected, quality_bad, selection_covariates, selection_medians, twin_log_periods, period_weights
 THRESHOLD = json.loads(Path(DATA / 'selection' / 'detection_threshold.json').read_text())['2.5']
 h = G['giant_planets']
 h = h[~quality_bad(h)].reset_index(drop=True)
@@ -93,31 +93,52 @@ mean0 = covariates @ np.array([nu['g%d' % j] for j in range(covariates.shape[1])
 scatter = np.exp(nu['log_s'])
 p_active = 1.0 / (1.0 + np.exp(-(nu['a0'] + nu['a1'] * velocity)))
 level = np.interp(h.t4_Tmag.values, THRESHOLD['tmag'], THRESHOLD['log_amp'])
+c_p = nu.get('cP', 0.0)
+twins = twin_log_periods(h)
+period_cdf = np.cumsum(period_weights(mean0, c_p, scatter, 1.0, level, twins), axis=1)
 rng = np.random.default_rng(19)
 n_hosts = len(h)
 predictive = {}
 observed_hosts = amplitude_hosts(G['giant_planets'])
-observed = (float(spearmanr(observed_hosts.log_sin_i, observed_hosts.t4_Tmag)[0]), float(spearmanr(observed_hosts.log_sin_i, observed_hosts.t4_teff)[0]))
+observed = (float(spearmanr(observed_hosts.log_sin_i, observed_hosts.t4_Tmag)[0]), float(spearmanr(observed_hosts.log_sin_i, observed_hosts.t4_teff)[0]),
+            float(spearmanr(observed_hosts.log_sin_i, np.log10(observed_hosts.prot))[0]))
 kept = kept_if_detected(h).values
+edge_on = np.degrees(np.arcsin(10 ** h.log_sin_i.values)) >= 60
+in_test = kept & ~((h.rot_detected == 1) & (h.prot < PROT_MIN)).values
+observed_detected = (h.rot_detected.values == 1) & (h.prot.values >= PROT_MIN)
+observed_fraction = (float(observed_detected[in_test & edge_on].mean()), float(observed_detected[in_test & ~edge_on].mean()))
 for label in ('aligned', 'isotropic'):
     rho_t = []
     rho_teff = []
+    rho_p = []
+    fractions = []
     for _ in range(5000):
         i_true = np.deg2rad(h.inclination.values + h.inclination_error.fillna(0).values * rng.normal(size=n_hosts))
         cos_psi = np.ones(n_hosts) if label == 'aligned' else rng.uniform(-1, 1, n_hosts)
         cos_star = cos_psi * np.cos(i_true) + np.sqrt(1 - cos_psi ** 2) * np.sin(i_true) * np.cos(2 * np.pi * rng.random(n_hosts))
         log_sin_star = np.log10(np.clip(np.sqrt(np.clip(1 - cos_star ** 2, 0, 1)), 1e-3, 1))
-        found = (rng.random(n_hosts) < p_active) & (mean0 + log_sin_star + scatter * rng.normal(size=n_hosts) > level) & kept
+        node = np.minimum((period_cdf < rng.random((n_hosts, 1)) * period_cdf[:, -1:]).sum(axis=1), period_cdf.shape[1] - 1)
+        log_p = twins[np.arange(n_hosts), node]
+        found = (rng.random(n_hosts) < p_active) & (mean0 + c_p * (log_p - LOG_P_CENTRE) + log_sin_star + scatter * rng.normal(size=n_hosts) > level) & kept
         rho_t.append(spearmanr(h.log_sin_i.values[found], h.t4_Tmag.values[found])[0])
         rho_teff.append(spearmanr(h.log_sin_i.values[found], h.t4_teff.values[found])[0])
+        rho_p.append(spearmanr(h.log_sin_i.values[found], log_p[found])[0])
+        fractions.append((found[in_test & edge_on].mean(), found[in_test & ~edge_on].mean()))
     rho_t = np.array(rho_t)
     rho_teff = np.array(rho_teff)
+    rho_p = np.array(rho_p)
+    fractions = np.array(fractions)
     predictive[label] = {'rho_tmag_mean': float(rho_t.mean()), 'rho_tmag_sd': float(rho_t.std()), 'p_tmag': float(np.mean(rho_t >= observed[0])),
                          'p_joint': float(np.mean((rho_t >= observed[0]) & (rho_teff <= observed[1]))),
-                         'rho_teff_mean': float(rho_teff.mean()), 'rho_teff_sd': float(rho_teff.std()), 'p_teff': float(np.mean(rho_teff <= observed[1]))}
+                         'rho_teff_mean': float(rho_teff.mean()), 'rho_teff_sd': float(rho_teff.std()), 'p_teff': float(np.mean(rho_teff <= observed[1])),
+                         'rho_logp_mean': float(rho_p.mean()), 'p_logp': float(np.mean(np.abs(rho_p) >= abs(observed[2]))),
+                         'fraction_edge_on': float(fractions[:, 0].mean()), 'fraction_face_on': float(fractions[:, 1].mean()),
+                         'observed_fraction_edge_on': observed_fraction[0], 'observed_fraction_face_on': observed_fraction[1]}
     q = predictive[label]
     print('%-9s model: rho(log sin i, T mag) %+.2f +/- %.2f (observed %+.2f, fraction of simulations as extreme %.3f) | Teff %+.2f +/- %.2f (observed %+.2f, %.3f)' % (
         label, q['rho_tmag_mean'], q['rho_tmag_sd'], observed[0], q['p_tmag'], q['rho_teff_mean'], q['rho_teff_sd'], observed[1], q['p_teff']))
+    print('          log P %+.2f (observed %+.2f, |sim| >= |obs| %.3f) | detected fraction i >= 60: %.3f, below: %.3f (observed %.3f, %.3f)' % (
+        q['rho_logp_mean'], observed[2], q['p_logp'], q['fraction_edge_on'], q['fraction_face_on'], *observed_fraction))
 results['predictive_check'] = predictive
 
 print('\n== Other treatments, all four samples (Table 2)')

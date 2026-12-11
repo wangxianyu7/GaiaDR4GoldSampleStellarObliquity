@@ -16,8 +16,10 @@ with the `fork` start method, so Windows is not supported. The number of worker 
 environment variable `N_CPU` to change it. Figures use LaTeX text rendering when `latex` is installed, and matplotlib's mathtext otherwise.
 
 Notes. The selection model is fitted on the hosts the simulations use (quality rule 2 applied to detected and undetected
-hosts alike). Hosts detected with rotation periods below 1 d are left out of the fit, as in the amplitude test, but stay in
-the simulated host list, because the simulations do not model the period; removing them changes the slope by at most 0.02.
+hosts alike). It includes the rotation period: detected hosts enter with their TARS period, while undetected hosts and every
+simulated host take periods from the 200 TARS field rotators nearest in Teff and T mag, weighted by their inverse detection
+probability (`common.twin_log_periods`, `common.period_weights`). `--no_period` in `fit_selection.py` and `12_simulate_slopes.py`
+reproduces the earlier model without period (`data/selection/draws/*_noperiod.json`).
 
 ## Data
 
