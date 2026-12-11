@@ -6,7 +6,9 @@ Code and data for the analysis of rotational modulation from the TESS All-Sky Ro
 ## Read
 
 `walkthrough.ipynb` follows the analysis from the sample to the obliquity dispersions, in the order of the paper, and is
-saved with its outputs, so it can be read on GitHub without running anything.
+saved with its outputs, so it can be read on GitHub without running anything. The core steps (the amplitude residual,
+the Theil–Sen slope with its permutation test, and one simulated sample) are written out in plain numpy and checked against
+the scripts.
 
 ## Reproduce
 
