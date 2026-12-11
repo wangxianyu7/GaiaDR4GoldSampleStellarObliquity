@@ -3,6 +3,11 @@
 Code and data for the analysis of rotational modulation from the TESS All-Sky Rotation Survey (TARS) of the hosts of
 *Gaia* DR4 gold-sample companions, as a function of the orbital inclination.
 
+## Read
+
+`walkthrough.ipynb` follows the analysis from the sample to the obliquity dispersions, in the order of the paper, and is
+saved with its outputs, so it can be read on GitHub without running anything.
+
 ## Reproduce
 
     bash run_all.sh          # from the repository root; about 1 h on 9 cores
