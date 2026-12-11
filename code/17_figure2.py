@@ -93,7 +93,7 @@ else:
     plt.rcParams.update({'font.serif': ['cmr10'], 'mathtext.fontset': 'cm', 'axes.formatter.use_mathtext': True})
 GAP = ': '      # between the group name and its dispersion
 YMIN = -0.3
-YMAX = 1.85
+YMAX = 1.5
 XMIN = 0.0025
 XMAX = q.max() * 1.35
 GROUPS = (('giant_planets', BLUE, 'Giant planets', XMIN, Q_GP), ('brown_dwarfs', PURPLE, 'Brown dwarfs', Q_GP, Q_STARS), ('stellar_companions', RED, 'Stellar companions', Q_STARS, XMAX))
@@ -113,6 +113,7 @@ left.axvline(Q_STARS, color='0.4', lw=1, ls=':')
 left.set_xscale('log')
 left.set_xlim(XMIN, XMAX)
 left.set_ylim(YMIN, YMAX)
+left.set_yticks([0.0, 0.5, 1.0, 1.5])
 left.set_xlabel('Companion-to-host mass ratio $q$')
 left.set_ylabel('Amplitude slope')
 
