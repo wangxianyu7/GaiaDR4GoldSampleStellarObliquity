@@ -1,4 +1,4 @@
-"""Obliquity dispersions from the simulated slopes (Section 3.3, Section 4.3, Table 1, Appendix C).
+"""Obliquity dispersions from the simulated slopes (Section 3.3, Section 4.3, Table 1, Appendix D).
 
 Likelihood: kernel density of the simulated slopes at each grid dispersion, evaluated at the observed slope, interpolated in
 sigma (0.05-180 deg). Prior: Fabrycky & Winn (2009), p(kappa) ~ (1 + kappa^2)^(-3/4) with kappa = sigma^-2 (sigma in rad),
@@ -100,7 +100,7 @@ for group in ('giant_planets', 'brown_dwarfs', 'q_below_0.1', 'stellar_companion
                   group, beta, fw['observed'], cells(fw), fw['median'], fw['lo68'], fw['hi68'], fw['up95'], un['median'], un['up95'],
                   results[key]['perfect_alignment_median']), flush=True)
 
-print('\n== Coverage of the posteriors (Appendix C)')
+print('\n== Coverage of the posteriors (Appendix D)')
 for group in ('giant_planets', 'brown_dwarfs', 'q_below_0.1'):
     for beta in (1.0, 0.65):
         for prior in ('FW',):
@@ -126,7 +126,7 @@ for beta in (1.0,):
         results['alt_slope_q_below_0.1_beta%.2f_%s' % (beta, name)] = {'slope': float(observed), **out}
         print('q<0.1 beta %.2f, %-15s slope %.3f | FW: median %.1f, 95%% < %.1f | uniform prior: 95%% < %.1f' % (beta, name, observed, out['FW']['median'], out['FW']['up95'], out['uniform']['up95']))
 
-print('\n== Simulated reference conditioned on detection (Appendix C): the median of detected isotropic field stars is subtracted')
+print('\n== Simulated reference conditioned on detection (Appendix D): the median of detected isotropic field stars is subtracted')
 for key, beta in (('giant_planets', 1.0), ('q_below_0.1', 1.0), ('q_below_0.1', 0.65)):
     name = 'slopes_%s_beta%.2f_detref.json' % (key, beta)
     d = load(name)
@@ -136,6 +136,15 @@ for key, beta in (('giant_planets', 1.0), ('q_below_0.1', 1.0), ('q_below_0.1', 
     results['detref_%s_beta%.2f' % (key, beta)] = out
     print('%-14s beta %.2f | aligned slope %.3f, isotropic %.3f | FW: median %.1f (68%% %.1f-%.1f), 95%% < %.1f | uniform prior: 95%% < %.1f' % (
         key, beta, out['aligned_slope'], out['isotropic_slope'], out['FW']['median'], out['FW']['lo68'], out['FW']['hi68'], out['FW']['up95'], out['uniform']['up95']))
+
+print('\n== Giant planets and brown dwarfs split at e = 0.4 (Section 5.2; 12_simulate_slopes.py --ecc low/high)')
+for half in ('low', 'high'):
+    for beta in (1.0, 0.65):
+        name = 'slopes_q_below_0.1_beta%.2f_ecc_%s.json' % (beta, half)
+        out = {prior: summary(name, prior) for prior in ('FW', 'uniform')}
+        results['ecc_%s_q_below_0.1_beta%.2f' % (half, beta)] = out
+        print('e %-4s beta %.2f | slope %.3f | FW: median %.1f (68%% %.1f-%.1f), 95%% < %.1f | uniform prior: 95%% < %.1f' % (
+            half, beta, out['FW']['observed'], out['FW']['median'], out['FW']['lo68'], out['FW']['hi68'], out['FW']['up95'], out['uniform']['up95']))
 
 save_json('dispersion.json', results)
 print('\nwritten outputs/dispersion.json')

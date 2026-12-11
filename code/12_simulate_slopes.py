@@ -1,4 +1,4 @@
-"""Simulated amplitude slopes for a grid of obliquity dispersions (Section 3.3 and Appendix C).
+"""Simulated amplitude slopes for a grid of obliquity dispersions (Section 3.3 and Appendix D).
 
 For each dispersion sigma, the obliquities follow a Fisher distribution (kappa = sigma^-2, sigma in rad) about the orbit normal,
 with a random azimuth. The true orbital inclination scatters about the Gaia value by its error. An active host has a rotation
@@ -13,7 +13,7 @@ data/selection/detection_threshold.json (2.5th percentile of field log amplitude
 With --nuisance draws each simulated sample instead uses a random posterior draw of the selection parameters refitted at this
 beta on the amplitude-test hosts, which marginalises the simulated slopes over the uncertainty of the selection model.
 With --reference detected the median simulated amplitude of detected field stars with the covariates of each host and isotropic
-spins is subtracted, as the field-star reference of the data does (Appendix C).
+spins is subtracted, as the field-star reference of the data does (Appendix D).
 Each simulated sample is measured like the data (Theil-Sen slope of the detected hosts).
 
 Usage (from the top-level directory):
@@ -47,10 +47,11 @@ parser.add_argument('--reference', choices=['none', 'detected'], default='none',
                     help="'detected': subtract from every simulated amplitude the median of detected field stars with the covariates of "
                          "the host and isotropic spins under the same model, as the field-star reference of the data does")
 parser.add_argument('--no_period', action='store_true', help='selection model without rotation period (first submission version)')
+parser.add_argument('--ecc', choices=['all', 'low', 'high'], default='all', help='only hosts with e < 0.4 (low) or e >= 0.4 (high), Section 5.2')
 parser.add_argument('--tag', default='')
 parser.add_argument('--overwrite', action='store_true', help='allow replacing an existing file made with more simulations')
 args = parser.parse_args()
-if (args.no_period or args.nuisance != 'median' or args.reference != 'none' or args.percentile != '2.5' or args.scatter is not None or args.shift != 0.0 or args.grid != 'standard') and not args.tag:
+if (args.no_period or args.nuisance != 'median' or args.reference != 'none' or args.percentile != '2.5' or args.scatter is not None or args.shift != 0.0 or args.grid != 'standard' or args.ecc != 'all') and not args.tag:
     parser.error('give --tag for any variant, so that the files of the adopted analysis are not overwritten')
 
 PARTS_OF = {'giant_planets': ['giant_planets'], 'brown_dwarfs': ['brown_dwarfs'], 'q_below_0.1': ['giant_planets', 'brown_dwarfs'],
@@ -65,7 +66,7 @@ REFERENCE_GRID = np.linspace(-4.0, 4.0, 161)       # (mean log amplitude - thres
 def detected_reference_table(s, n_field=20000, seed=12345):
     """Median simulated amplitude (without the covariate and period terms) of detected field stars with isotropic spins, as a
     function of the distance of their mean log amplitude above the threshold. The field-star reference of the data is the median
-    of detected rotators matched in Teff, period and T mag, which this term reproduces in the simulation (Appendix C)."""
+    of detected rotators matched in Teff, period and T mag, which this term reproduces in the simulation (Appendix D)."""
     rng = np.random.default_rng(seed)
     response = args.beta * np.log10(np.clip(np.sqrt(1.0 - rng.uniform(-1, 1, n_field) ** 2), 1e-3, 1)) + s * rng.normal(size=n_field)
     table = np.full(len(REFERENCE_GRID), np.nan)
@@ -81,6 +82,8 @@ observed_parts = []
 for name in PARTS_OF[args.set]:
     h = G[name]
     h = h[~quality_bad(h)].reset_index(drop=True)
+    if args.ecc != 'all':
+        h = h[(h.eccentricity < 0.4) == (args.ecc == 'low')].reset_index(drop=True)
     fit_file = json.loads((DATA / 'selection' / 'draws' / ('nuisance_%s_beta%.2f%s.json' % (name, args.beta, '_noperiod' if args.no_period else ''))).read_text())
     if args.nuisance == 'median':
         nu = {k: np.array([v]) for k, v in fit_file['median'].items()}
@@ -99,7 +102,10 @@ for name in PARTS_OF[args.set]:
     twins = twin_log_periods(h) - LOG_P_CENTRE                       # (hosts, K), relative to LOG_P_CENTRE
     PARTS.append(dict(inc=h.inclination.values, err=h.inclination_error.fillna(0).values, mean0=mean0, s=s, c_p=nu['cP'], p_active=p_active,
                       level=level, kept=kept_if_detected(h).values, twins=twins))
-    observed_parts.append(amplitude_hosts(G[name]))
+    observed = amplitude_hosts(G[name])
+    if args.ecc != 'all':
+        observed = observed[(observed.eccentricity < 0.4) == (args.ecc == 'low')]
+    observed_parts.append(observed)
 obs_x = np.concatenate([d.log_sin_i.values for d in observed_parts])
 obs_y = np.concatenate([d.amp_resid.values for d in observed_parts])
 OBSERVED = theil_sen(obs_x, obs_y)
@@ -187,7 +193,7 @@ if __name__ == '__main__':
         if previous > args.nsim:
             raise SystemExit('%s holds %d simulations per point; refusing to replace it with %d (use --tag or --overwrite)' % (target, previous, args.nsim))
     meta = {'set': args.set, 'beta': args.beta, 'nsim': args.nsim, 'period': not args.no_period, 'scatter': args.scatter, 'shift': args.shift, 'grid': args.grid,
-            'nuisance': args.nuisance, 'percentile': args.percentile, 'reference': args.reference, 'seed_scheme': 'max(10000, nsim) * grid index + sample index',
+            'nuisance': args.nuisance, 'ecc': args.ecc, 'percentile': args.percentile, 'reference': args.reference, 'seed_scheme': 'max(10000, nsim) * grid index + sample index',
             'valid_per_point': valid, 'scatter_used': [float(np.median(p['s'])) for p in PARTS], 'c_P_used': [float(np.median(p['c_p'])) for p in PARTS]}
     tmp = target.with_suffix('.tmp')
     with open(tmp, 'w') as handle:

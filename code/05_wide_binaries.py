@@ -1,4 +1,4 @@
-"""Step 5. Flag the searched gold-sample hosts that are members of a resolved wide binary.
+"""Step 5. Flag the gold-sample hosts (all 1800, searched by TARS or not) that are members of a resolved wide binary.
 
 Cross-match on the Gaia DR3 source identifier (kept as 64-bit integers throughout) with the catalog of El-Badry, Rix & Heintz
 (2021, MNRAS 506, 2269; file all_columns_catalog.fits.gz from https://zenodo.org/record/4435257, 1.4 GB, not shipped).
@@ -12,13 +12,13 @@ import numpy as np
 import pandas as pd
 from astropy.io import fits
 
-from common import DATA, gold_searched_all
+from common import DATA, gold_all
 
 R_CHANCE_MAX = 0.1
 if len(sys.argv) < 2:
     sys.exit(__doc__)
 catalog_path = sys.argv[1]
-gold = gold_searched_all()
+gold = gold_all()
 gold_ids = gold.dr3_source_id.astype(np.int64).values
 
 with fits.open(catalog_path, memmap=False) as hdul:
@@ -55,4 +55,4 @@ out['phot_g_mean_mag1'] = columns['phot_g_mean_mag1']
 out['phot_g_mean_mag2'] = columns['phot_g_mean_mag2']
 (DATA / 'wide_binaries').mkdir(exist_ok=True)
 out.to_csv(DATA / 'wide_binaries' / 'gold_wide_binaries.csv', index=False)
-print('searched gold hosts: %d, in the catalog: %d, flagged as wide binaries (R < %.1f): %d' % (len(out), int(found.sum()), R_CHANCE_MAX, int(out.wide_binary.sum())))
+print('gold hosts: %d, in the catalog: %d, flagged as wide binaries (R < %.1f): %d' % (len(out), int(found.sum()), R_CHANCE_MAX, int(out.wide_binary.sum())))

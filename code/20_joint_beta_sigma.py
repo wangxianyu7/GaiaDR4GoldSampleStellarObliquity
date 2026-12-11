@@ -1,4 +1,4 @@
-"""Joint posterior of the amplitude exponent beta and the obliquity dispersion sigma (Appendix C).
+"""Joint posterior of the amplitude exponent beta and the obliquity dispersion sigma (Appendix D).
 
 For each beta on a grid, the selection model is refitted (selection_model/fit_selection.py) and the slopes are simulated with
 the selection parameters drawn from their posterior (12_simulate_slopes.py --nuisance draws --tag marg), so the likelihood of

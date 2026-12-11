@@ -40,6 +40,12 @@ def load_sample():
     return sample
 
 
+def gold_all(sample=None):
+    """All gold-sample hosts below 120 MJ, whether or not TARS searched them, including resolved wide binaries (1800 hosts)."""
+    s = load_sample() if sample is None else sample
+    return s[s.gold & (s.m2_dark < GOLD_MASS_MAX)].copy()
+
+
 def gold_searched_all(sample=None):
     """Gold-sample hosts below 120 MJ that TARS searched, including members of resolved wide binaries (1753 hosts)."""
     s = load_sample() if sample is None else sample

@@ -1,7 +1,9 @@
-"""Appendix D and Section 5.3: Gaia DR4 G-band epoch photometry as an amplitude measured independently of TESS.
+"""Appendix E and Section 4.3: Gaia DR4 G-band epoch photometry as an amplitude measured independently of TESS.
 
+Sample: all 1800 gold hosts below 120 MJ except members of resolved wide binaries (searched by TARS or not); effective
+temperatures from Gaia GSP-Spec (teff_gspspec_calib), so that the test uses Gaia data only.
 Metric: log10 rms of the G-band relative flux of each host (flux / median), clipped at 5 x 1.4826 MAD, hosts with >= 20 epochs.
-Validation (no inclinations): metric of hosts with and without a TARS period at fixed G, and its correlation with the TARS
+Validation (no inclinations, hosts searched by TARS only): metric of hosts with and without a TARS period at fixed G, and its correlation with the TARS
 amplitude; Ca II triplet activity index (residual of a linear fit on Teff) against the metric and against log sin i.
 Test: in each group, the half of the hosts with the highest activity residual; metric regressed linearly on Teff, G, BP-RP
 within that half; Theil-Sen slope on log10 sin i; stratified permutation (1e5). The brown dwarfs are split at the boundary
@@ -13,9 +15,10 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from common import DATA, amplitude_hosts, groups, load_sample, permutation_test, save_json, strata_of, theil_sen, wide_binary_ids
+from common import DATA, Q_GP, Q_STARS, amplitude_hosts, gold_all, groups, load_sample, permutation_test, save_json, strata_of, theil_sen, wide_binary_ids
 
 N_PERM = 100_000
+TEFF = 'teff_gspspec_calib'
 MIN_EPOCHS = 20
 
 
@@ -36,13 +39,13 @@ for source_id, x in phot.groupby('source_id'):
                      'gaia_metric': np.log10(np.std(flux[kept]))})
 metric_table = pd.DataFrame(rows)
 wide = wide_binary_ids()
-sample = load_sample().drop_duplicates('source_id').merge(metric_table, on='source_id')
+sample = gold_all().drop_duplicates('source_id').merge(metric_table, on='source_id')
 sample = sample[~sample.source_id.isin(wide)]
 metric = sample.set_index('source_id').gaia_metric
-out = {'n_hosts': len(sample), 'median_epochs': float(sample.n_epochs.median()), 'median_baseline_yr': float(sample.baseline_yr.median())}
+out = {'n_gold': int(len(gold_all())), 'n_wide': int(gold_all().source_id.isin(wide).sum()), 'n_hosts': len(sample), 'median_epochs': float(sample.n_epochs.median()), 'median_baseline_yr': float(sample.baseline_yr.median())}
 
 # validation against TARS
-g = sample.dropna(subset=['phot_g_mean_mag'])
+g = sample[sample.searched].dropna(subset=['phot_g_mean_mag'])
 detected = (g.rot_detected == 1).values
 r = residual(g.gaia_metric.values, [g.phot_g_mean_mag.values])
 out['detected_minus_undetected_dex'] = float(np.median(r[detected]) - np.median(r[~detected]))
@@ -52,16 +55,18 @@ out['spearman_tars_amplitude'] = float(spearmanr(residual(d.gaia_metric.values, 
 
 # activity index
 act = pd.read_csv(DATA / 'gaia_epoch' / 'ca_irt_activity_hosts.csv', dtype={'source_id': 'int64'}).dropna(subset=['activityindex'])
-act = act.merge(load_sample().drop_duplicates('source_id')[['source_id', 't4_teff']], on='source_id').dropna(subset=['t4_teff'])
+act = act.merge(gold_all().drop_duplicates('source_id')[['source_id', TEFF]], on='source_id').dropna(subset=[TEFF])
 act = act[~act.source_id.isin(wide)]
-act['activity'] = residual(act.activityindex.values, [act.t4_teff.values])
+act['activity'] = residual(act.activityindex.values, [act[TEFF].values])
 A = act.set_index('source_id').activity
 m = sample[sample.source_id.isin(A.index)]
 out['spearman_activity_metric'] = float(spearmanr(A.loc[m.source_id.values], m.gaia_metric)[0])
-inactive = m[(m.rot_detected != 1).values & (A.loc[m.source_id.values].values < A.median())]
+inactive = m[m.searched.values & (m.rot_detected != 1).values & (A.loc[m.source_id.values].values < A.median())]
 out['floor_mmag'] = float(1086 * np.median(10 ** inactive.gaia_metric))
 
-G = groups()
+G = {'giant_planets': sample[sample.q < Q_GP], 'brown_dwarfs': sample[(sample.q >= Q_GP) & (sample.q < Q_STARS)],
+     'q_below_0.1': sample[sample.q < Q_STARS], 'stellar_companions': sample[sample.q >= Q_STARS]}
+TESS_GROUPS = groups()
 out['spearman_activity_log_sin_i'] = {}
 for key in ('giant_planets', 'brown_dwarfs', 'stellar_companions'):
     h = G[key].merge(act[['source_id', 'activity']], on='source_id')
@@ -69,20 +74,20 @@ for key in ('giant_planets', 'brown_dwarfs', 'stellar_companions'):
 out['max_abs_spearman_activity_log_sin_i'] = max(abs(v) for v in out['spearman_activity_log_sin_i'].values())
 
 # boundary between the two brown-dwarf bins of Figure 2
-lower_bd, upper_bd = np.array_split(amplitude_hosts(G['brown_dwarfs']).sort_values('q'), 2)
+lower_bd, upper_bd = np.array_split(amplitude_hosts(TESS_GROUPS['brown_dwarfs']).sort_values('q'), 2)
 q_split = float(lower_bd.q.max())
 out['brown_dwarf_split_q'] = q_split
 
 
 def hosts_with_activity(key):
     h = G[key]
-    h = h[h.source_id.isin(metric.index) & h.source_id.isin(A.index)].dropna(subset=['t4_teff', 'phot_g_mean_mag', 'bp_rp', 'log_sin_i', 'significance']).copy()
+    h = h[h.source_id.isin(metric.index) & h.source_id.isin(A.index)].dropna(subset=[TEFF, 'phot_g_mean_mag', 'bp_rp', 'log_sin_i', 'significance']).copy()
     h['activity'] = A.loc[h.source_id.values].values
     return h
 
 
 def slope(h):
-    res = residual(metric.loc[h.source_id.values].values, [h.t4_teff.values, h.phot_g_mean_mag.values, h.bp_rp.values])
+    res = residual(metric.loc[h.source_id.values].values, [h[TEFF].values, h.phot_g_mean_mag.values, h.bp_rp.values])
     t = permutation_test(h.log_sin_i.values, res, strata_of(h.significance.values), n_perm=N_PERM, seed=0)
     return {'n': int(len(h)), 'slope': t['slope'], 'sd': t['perm_sd'], 'sigma': t['sigma'], 'p': t['p']}
 
@@ -94,7 +99,7 @@ def most_active(top):
     for key in ('giant_planets', 'brown_dwarfs', 'stellar_companions'):
         h = hosts_with_activity(key)
         h = h[h.activity > h.activity.quantile(1 - top)].copy()
-        h['res'] = residual(metric.loc[h.source_id.values].values, [h.t4_teff.values, h.phot_g_mean_mag.values, h.bp_rp.values])
+        h['res'] = residual(metric.loc[h.source_id.values].values, [h[TEFF].values, h.phot_g_mean_mag.values, h.bp_rp.values])
         parts = {key: h} if key != 'brown_dwarfs' else {'brown_dwarfs_low_q': h[h.q <= q_split], 'brown_dwarfs_high_q': h[h.q > q_split]}
         for name, b in parts.items():
             t = permutation_test(b.log_sin_i.values, b.res.values, strata_of(b.significance.values), n_perm=N_PERM, seed=0)
@@ -105,15 +110,15 @@ def most_active(top):
 
 out['most_active_half'] = most_active(0.5)
 out['most_active_scan'] = {'%d' % round(100 * top): most_active(top) for top in (0.2, 0.3, 0.4, 0.6)}
-out['all_hosts'] = {key: slope(G[key][G[key].source_id.isin(metric.index)].dropna(subset=['t4_teff', 'phot_g_mean_mag', 'bp_rp', 'log_sin_i', 'significance']))
+out['all_hosts'] = {key: slope(G[key][G[key].source_id.isin(metric.index)].dropna(subset=[TEFF, 'phot_g_mean_mag', 'bp_rp', 'log_sin_i', 'significance']))
                     for key in ('giant_planets', 'brown_dwarfs', 'q_below_0.1', 'stellar_companions')}
-lower_gp = np.array_split(amplitude_hosts(G['giant_planets']).sort_values('q'), 2)[0]
+lower_gp = np.array_split(amplitude_hosts(TESS_GROUPS['giant_planets']).sort_values('q'), 2)[0]
 out['lower_giant_planet_bin'] = {'q_max': float(lower_gp.q.max()), 'tess_raw_slope': theil_sen(lower_gp.log_sin_i, lower_gp.log_amp),
                                  'tess_residual_slope': theil_sen(lower_gp.log_sin_i, lower_gp.amp_resid)}
 save_json('gaia_epoch.json', out)
 
-print('hosts %d | epochs %d | baseline %.1f yr | detected - undetected %+.2f dex | rho(TARS amp) %.2f | floor %.1f mmag | rho(activity, metric) %.2f | max |rho(activity, log sin i)| %.2f' % (
-    out['n_hosts'], out['median_epochs'], out['median_baseline_yr'], out['detected_minus_undetected_dex'], out['spearman_tars_amplitude'],
+print('gold %d - wide %d -> hosts %d | epochs %d | baseline %.1f yr | detected - undetected %+.2f dex | rho(TARS amp) %.2f | floor %.1f mmag | rho(activity, metric) %.2f | max |rho(activity, log sin i)| %.2f' % (
+    out['n_gold'], out['n_wide'], out['n_hosts'], out['median_epochs'], out['median_baseline_yr'], out['detected_minus_undetected_dex'], out['spearman_tars_amplitude'],
     out['floor_mmag'], out['spearman_activity_metric'], out['max_abs_spearman_activity_log_sin_i']))
 for name, v in out['most_active_half'].items():
     print('most active half  %-22s N %3d | %+.2f +/- %.2f (%.1f sigma) | q %.4f-%.4f' % (name, v['n'], v['slope'], v['sd'], v['sigma'], v['q_min'], v['q_max']))

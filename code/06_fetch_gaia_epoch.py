@@ -1,8 +1,8 @@
-"""How data/gaia_epoch/ was made (not needed to rerun the analysis; Appendix D).
+"""How data/gaia_epoch/ was made (not needed to rerun the analysis; Appendix E).
 
-1. Gaia DR4 Ca II triplet chromospheric activity index (gaiadr4.ap_emission) of the searched hosts
+1. Gaia DR4 Ca II triplet chromospheric activity index (gaiadr4.ap_emission) of all 1800 gold hosts
    -> data/gaia_epoch/ca_irt_activity_hosts.csv
-2. Gaia DR4 G-band epoch photometry of the searched hosts, anonymous DataLink (EPOCH_PHOTOMETRY, DATAMODEL_STANDARD),
+2. Gaia DR4 G-band epoch photometry of all 1800 gold hosts, anonymous DataLink (EPOCH_PHOTOMETRY, DATAMODEL_STANDARD),
    20 sources per request, 4 requests at a time, one parquet per batch, resumable
    -> data/gaia_epoch/epoch_photometry_g_hosts.parquet
 Takes a few hours (about 20 s per source on the archive in 2026 December).
@@ -16,13 +16,13 @@ import numpy as np
 import pandas as pd
 from astroquery.gaia import Gaia
 
-from common import DATA, gold_searched_all
+from common import DATA, gold_all
 
 warnings.filterwarnings('ignore')
 OUT_DIR = DATA / 'gaia_epoch'
 RAW = OUT_DIR / 'raw'
 RAW.mkdir(parents=True, exist_ok=True)
-ids = np.unique(gold_searched_all().source_id.values.astype('int64'))
+ids = np.unique(gold_all().source_id.values.astype('int64'))
 
 # 1. activity index; IN-lists of 400 ids stay below the row limit of anonymous queries
 parts = []
