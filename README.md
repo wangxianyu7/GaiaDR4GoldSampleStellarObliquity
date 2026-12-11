@@ -40,6 +40,7 @@ reproduces the earlier model without period (`data/selection/draws/*_noperiod.js
 | `data/sample.csv` | one row per DR4 orbit, with host parameters, TARS period and amplitude, amplitude residual | `code/03_build_sample.py` from `data/gaia/` and `data/tars/` |
 | `data/selection/detection_threshold.json` | TESS detection threshold of the simulations | `code/04_detection_threshold.py` (`--check` compares with the shipped file) |
 | `data/selection/draws/`, `settings.json` | posterior draws of the selection model for each group and amplitude exponent, and the fit settings | `code/selection_model/fit_selection.py` |
+| `data/gaia_epoch/` | G-band epoch photometry of the searched hosts and their Ca II triplet activity index | *Gaia* DR4 archive (DataLink, `gaiadr4.ap_emission`); `code/06_fetch_gaia_epoch.py` (a few hours) |
 | `data/wide_binaries/` | flag for hosts in resolved wide binaries | El-Badry, Rix & Heintz (2021), https://zenodo.org/record/4435257 (1.4 GB); `code/05_wide_binaries.py` |
 
 The field-star sample of `02_extract_tars.py` is deterministic (TIC identifier modulo 50), so a rebuild gives the same tables.
