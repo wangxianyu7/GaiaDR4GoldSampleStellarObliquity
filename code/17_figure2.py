@@ -92,7 +92,7 @@ if shutil.which('latex'):
 else:
     plt.rcParams.update({'font.serif': ['cmr10'], 'mathtext.fontset': 'cm', 'axes.formatter.use_mathtext': True})
 GAP = ': '      # between the group name and its dispersion
-YMIN = -0.7
+YMIN = -0.3
 YMAX = 1.85
 XMIN = 0.0025
 XMAX = q.max() * 1.35
