@@ -22,4 +22,3 @@ bash      code/run_joint_beta_sigma.sh --skip-fits                          # Ap
 "$PYTHON" code/24_discussion_numbers.py | tee outputs/24_discussion_numbers.log          # Sections 5.1 and 5.2
 "$PYTHON" code/26_wide_binary_hosts.py | tee outputs/26_wide_binary_hosts.log           # Sections 2.2 and 5.2: hosts in resolved wide binaries
 "$PYTHON" code/27_reference_and_periods.py | tee outputs/27_reference_and_periods.log   # Sections 3.2 and 4.1, Table 2 note, Appendices A and B
-"$PYTHON" code/28_boundary_profile.py   | tee outputs/28_boundary_profile.log    # Section 4.3: position of a change of the slope with mass ratio
