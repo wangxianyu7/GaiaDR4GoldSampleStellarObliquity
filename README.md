@@ -10,6 +10,11 @@ saved with its outputs, so it can be read on GitHub without running anything. Th
 the Theil–Sen slope with its permutation test, and one simulated sample) are written out in plain numpy and checked against
 the scripts.
 
+## Review
+
+Independent checks are welcome, including AI-assisted reviews. `REVIEW_PROMPT.md` gives a ready-to-use prompt; please post
+reports as an issue with the *AI-assisted review* template.
+
 ## Reproduce
 
     bash run_all.sh          # from the repository root; about 1 h on 9 cores
