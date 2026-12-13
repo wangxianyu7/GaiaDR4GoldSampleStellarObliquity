@@ -24,7 +24,7 @@ for key in ('giant_planets', 'brown_dwarfs', 'q_below_0.1'):
 # --- hosts of companions on nearly circular orbits (Section 5.2)
 hosts = amplitude_hosts(G['q_below_0.1'])
 circular = hosts[hosts.eccentricity < 0.15].reset_index(drop=True)
-test = permutation_test(circular.log_sin_i.values, circular.amp_resid.values, strata_of(circular.significance.values), n_perm=100_000, seed=2400)
+test = permutation_test(circular.log_sin_i.values, circular.amp_resid.values, strata_of(circular.significance.values), n_perm=1_000_000, seed=2400)
 results['nearly_circular'] = {'n': int(len(circular)), 'n_all': int(len(hosts)), 'slope': test['slope'], 'perm_sd': test['perm_sd'], 'sigma': test['sigma']}
 print('q < 0.1, e < 0.15: %d of %d hosts | slope %.2f +/- %.2f (%.1f sigma)' % (len(circular), len(hosts), test['slope'], test['perm_sd'], test['sigma']))
 save_json('discussion_numbers.json', results)

@@ -23,4 +23,11 @@ bash      code/run_joint_beta_sigma.sh --skip-fits                          # Ap
 "$PYTHON" code/26_wide_binary_hosts.py | tee outputs/26_wide_binary_hosts.log           # Sections 2.2 and 5.2: hosts in resolved wide binaries
 "$PYTHON" code/27_reference_and_periods.py | tee outputs/27_reference_and_periods.log   # Sections 3.2 and 4.1, Table 2 note, Appendices A and B
 "$PYTHON" code/30_detection_vs_inclination.py | tee outputs/30_detection_vs_inclination.log   # Appendix A: detection of rotation against inclination
-"$PYTHON" code/31_gaia_epoch.py | tee outputs/31_gaia_epoch.log                         # Appendix D, Section 5.3: Gaia DR4 epoch photometry
+"$PYTHON" code/31_gaia_epoch.py | tee outputs/31_gaia_epoch.log                         # Appendix E, Section 4.3: Gaia DR4 epoch photometry
+"$PYTHON" code/32_known_truncation.py | tee outputs/32_known_truncation.log                  # Appendix B.3: known truncation in place of the detection model
+"$PYTHON" code/33_bias_tests.py | tee outputs/33_bias_tests.log                           # Appendix B, Table B1: slopes and contrast under alternative analyses
+"$PYTHON" code/34_table_bias.py | tee outputs/34_table_bias.log                           # Table B1 in LaTeX
+"$PYTHON" code/35_detection_coupling.py | tee outputs/35_detection_coupling.log           # Appendix B.3: detection depending on orbital inclination
+"$PYTHON" code/36_contrast_validation.py | tee outputs/36_contrast_validation.log         # Section 4.3: bootstrap and stratified tests of the contrast
+"$PYTHON" code/37_figure_b1.py | tee outputs/37_figure_b1.log                             # Figure B1
+"$PYTHON" code/38_physics_numbers.py | tee outputs/38_physics_numbers.log           # Section 5.2, Summary: tidal times, sample size

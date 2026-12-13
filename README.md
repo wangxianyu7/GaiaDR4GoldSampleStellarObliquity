@@ -10,6 +10,58 @@ saved with its outputs, so it can be read on GitHub without running anything. Th
 the Theil–Sen slope with its permutation test, and one simulated sample) are written out in plain numpy and checked against
 the scripts.
 
+## Method map
+
+The analysis in one picture. Each box names the section of the Letter and the script that does the step; follow the arrows
+from the data to the numbers in the abstract.
+
+```mermaid
+flowchart TD
+    A["Gaia DR4 gold sample<br/>1800 dark companions, orbital inclination i<br/><i>Sec 2.1</i> · 01_query_gaia.py"] --> C
+    B["TESS All-Sky Rotation Survey (TARS)<br/>rotation period and modulation amplitude<br/><i>Sec 2.2</i> · 02_extract_tars.py"] --> C
+    C["Cross-match, drop 231 wide binaries, quality cuts<br/>301 hosts: 148 GP · 64 BD · 89 SC<br/><i>Sec 2.2</i> · 03_build_sample.py, common.py"] --> D
+    D["Amplitude residual = log amplitude of host<br/>minus median of 64 matched field rotators<br/>(Teff, rotation period, T mag)<br/><i>Sec 3.1</i> · common.py"] --> E
+    E["Theil–Sen slope of residual vs log sin i<br/>aligned spins: slope ≈ β · isotropic: slope = 0<br/><i>Sec 3.1</i> · 10_slopes.py"] --> F
+    F["Significance: shuffle i within bins of orbit significance<br/>10⁶ permutations<br/><i>Sec 3.2, App C</i> · common.py, 10_slopes.py"] --> G
+    F --> K
+    S["Selection model: activity (logistic in v_tan)<br/>+ detection threshold in T mag, fitted per group<br/><i>Sec 3.3, App D</i> · selection_model/fit_selection.py"] --> H
+    H["Forward model: Fisher obliquities of width σ,<br/>5000 simulated samples per σ, measured like the data<br/><i>Sec 3.3, App D</i> · 12_simulate_slopes.py"] --> I
+    G["Result 1 · q < 0.1: slope 0.66, 4.4σ<br/><i>Sec 4.1, Table 1</i>"] --> I
+    I["Result 2 · dispersion 15 (+7/−8)°, 95% < 27°<br/><i>Sec 4.2, Table 1</i> · 13_dispersion.py"]
+    K["Result 3 · SC slope 0.06, contrast 2.3σ<br/>(group-label permutation)<br/><i>Sec 4.3</i> · 19_adjustment_check.py, 36_contrast_validation.py"]
+    G --> R
+    K --> R
+    I --> R
+    R["Robustness: 38 alternative analyses, field-star controls,<br/>detection-coupled models, Gaia epoch photometry<br/><i>App B, Table B1, Fig B1, App E</i> · 33–37, 31_gaia_epoch.py"]
+```
+
+**Where each headline number comes from**
+
+| Number in the Letter | Where | Script | Output (key) |
+|---|---|---|---|
+| Slope 0.66 ± 0.15, 4.4σ below q = 0.1 (GP 3.1σ, BD 2.8σ) | Abstract, Sec 4.1, Table 1 | `code/10_slopes.py` | `outputs/slopes.json` |
+| Obliquity dispersion 15 (+7/−8)°, 95% upper limit 27° | Abstract, Sec 4.2, Table 1 | `code/13_dispersion.py` | `outputs/dispersion.json` |
+| SC slope 0.06 ± 0.17, contrast 0.60 ± 0.28 (2.3σ) | Abstract, Sec 4.3 | `code/19_adjustment_check.py` | `outputs/adjustment.json` (`difference_q01`) |
+| Bootstrap 99.3%, stratified contrast 2.1σ | Sec 4.3 | `code/36_contrast_validation.py` | `outputs/contrast_validation.json` |
+| Rotation detected in 36% vs 23% of hosts above/below 60° | Sec 4.1 | `code/30_detection_vs_inclination.py` | `outputs/detection_vs_inclination.json` |
+| Upper limits 34° and 47° with detection depending on i | Sec 4.2, App B.3 | `code/35_detection_coupling.py` | `outputs/detection_coupling.json` |
+| Gaia epoch photometry slopes (GP 0.81, SC −0.03) | Abstract, Sec 4.3, App E | `code/31_gaia_epoch.py` | `outputs/gaia_epoch.json` |
+| 38 alternative analyses (Table B1) | App B | `code/33_bias_tests.py`, `code/34_table_bias.py` | `outputs/bias_tests.json`, `outputs/table_bias.tex` |
+| Tidal realignment > 10¹⁶ yr, expected 3σ for a doubled sample | Sec 5.2, Sec 6 | `code/38_physics_numbers.py` | `outputs/physics_numbers.json` |
+
+**Figures and tables**
+
+| Item | Script | Output |
+|---|---|---|
+| Figure 1 (amplitude residual vs inclination, three groups) | `code/15_figure1.py` | `outputs/fig_amplitude_cjbd.pdf` |
+| Figure 2 (slope vs mass ratio, dispersion posteriors) | `code/17_figure2.py` | `outputs/fig_slope_vs_q.pdf` |
+| Table 1 (slopes, significances, dispersions) | `code/10_slopes.py`, `code/13_dispersion.py` | `outputs/slopes.json`, `outputs/dispersion.json` |
+| Figure A1 (sample properties) | `code/22_sample_properties.py --cdf` | `outputs/fig_sample_properties_cdf.pdf` |
+| Figure B1 (dispersion under model choices) | `code/37_figure_b1.py` | `outputs/fig_dispersion_dependence.pdf` |
+| Table B1 (robustness) | `code/33_bias_tests.py`, `code/34_table_bias.py` | `outputs/table_bias.tex` |
+
+To see these steps run on the real data in a few minutes, open [`walkthrough.ipynb`](walkthrough.ipynb).
+
 ## Review
 
 Independent checks are welcome, including AI-assisted reviews. `REVIEW_PROMPT.md` gives a ready-to-use prompt; please post
@@ -46,6 +98,7 @@ reproduces the earlier model without period (`data/selection/draws/*_noperiod.js
 | `data/selection/detection_threshold.json` | TESS detection threshold of the simulations | `code/04_detection_threshold.py` (`--check` compares with the shipped file) |
 | `data/selection/draws/`, `settings.json` | posterior draws of the selection model for each group and amplitude exponent, and the fit settings | `code/selection_model/fit_selection.py` |
 | `data/gaia_epoch/` | G-band epoch photometry of the searched hosts and their Ca II triplet activity index | *Gaia* DR4 archive (DataLink, `gaiadr4.ap_emission`); `code/06_fetch_gaia_epoch.py` (a few hours) |
+| `data/tars/field_rotator_positions.parquet` | sky positions of the TARS field rotators, for the sky-matched controls of Table B1 | TARS table 2, written once by `code/33_bias_tests.py` |
 | `data/wide_binaries/` | flag for hosts in resolved wide binaries | El-Badry, Rix & Heintz (2021), https://zenodo.org/record/4435257 (1.4 GB); `code/05_wide_binaries.py` |
 
 The field-star sample of `02_extract_tars.py` is deterministic (TIC identifier modulo 50), so a rebuild gives the same tables.

@@ -80,7 +80,7 @@ for key in ('giant_planets', 'q_below_0.1'):
     else:
         # slope of the hosts whose sector periods agree (at least two sectors, none more than 10% off)
         sub = h[(n_sectors >= 2) & ~disagree].reset_index(drop=True)
-        r = permutation_test(sub.log_sin_i.values, sub.amp_resid.values, strata_of(sub.significance.values), n_perm=100_000, seed=180 + len('consistent'))
+        r = permutation_test(sub.log_sin_i.values, sub.amp_resid.values, strata_of(sub.significance.values), n_perm=1_000_000, seed=180 + len('consistent'))
         r.update(N_amp=int(len(sub)), n_face_on=int((sub.inc_folded < 45).sum()))
         out['slope_consistent'] = r
         print('%-14s hosts with consistent sector periods: n %3d (%d face-on) | %.2f +/- %.2f | %.2f sigma' % (key, r['N_amp'], r['n_face_on'], r['slope'], r['perm_sd'], r['sigma']))

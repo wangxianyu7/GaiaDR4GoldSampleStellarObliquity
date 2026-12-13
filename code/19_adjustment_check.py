@@ -13,7 +13,7 @@ from scipy.stats import spearmanr
 
 from common import amplitude_hosts, groups, load_sample, permutation_test, save_json, strata_of, theil_sen
 
-N_PERM = 100_000
+N_PERM = 1_000_000
 N_UNSTRATIFIED = 1_000_000      # also used for the low-contamination subset, whose significance exceeds the resolution of 1e5
 G = groups(load_sample())
 results = {}
@@ -185,7 +185,7 @@ xa = all_amp.log_sin_i.values
 ya = all_amp.amp_resid.values
 observed_difference = theil_sen(xa[is_substellar], ya[is_substellar]) - theil_sen(xa[~is_substellar], ya[~is_substellar])
 null_difference = []
-for _ in range(20000):
+for _ in range(1_000_000):
     label = rng_extra.permutation(is_substellar)
     null_difference.append(theil_sen(xa[label], ya[label]) - theil_sen(xa[~label], ya[~label]))
 null_difference = np.array(null_difference)

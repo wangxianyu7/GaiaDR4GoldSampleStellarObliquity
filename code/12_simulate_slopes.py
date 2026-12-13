@@ -47,11 +47,21 @@ parser.add_argument('--reference', choices=['none', 'detected'], default='none',
                     help="'detected': subtract from every simulated amplitude the median of detected field stars with the covariates of "
                          "the host and isotropic spins under the same model, as the field-star reference of the data does")
 parser.add_argument('--no_period', action='store_true', help='selection model without rotation period (first submission version)')
+parser.add_argument('--cut', type=float, default=0.0, help='keep only hosts whose log amplitude exceeds the TESS threshold by this margin (dex), in data and simulations alike')
 parser.add_argument('--ecc', choices=['all', 'low', 'high'], default='all', help='only hosts with e < 0.4 (low) or e >= 0.4 (high), Section 5.2')
 parser.add_argument('--tag', default='')
+parser.add_argument('--gamma_act', type=float, default=0.0,
+                    help='Appendix B.3: logit of the probability that a host is active raised by gamma_act * (sin i_orb - 0.75)')
+parser.add_argument('--gamma_thr', type=float, default=0.0,
+                    help='Appendix B.3: detection threshold lowered by gamma_thr * (sin i_orb - 0.75) dex')
+parser.add_argument('--mix', action='store_true',
+                    help='Section 5.2: the grid is the isotropic fraction in percent (0-100) of a mixture of isotropic spins and an aligned component of dispersion --sigma_al')
+parser.add_argument('--sigma_al', type=float, default=10.0, help='dispersion (deg) of the aligned component in --mix')
+parser.add_argument('--fractions', action='store_true',
+                    help='instead of slopes, record the detected fractions of hosts with orbital inclinations above and below 60 deg')
 parser.add_argument('--overwrite', action='store_true', help='allow replacing an existing file made with more simulations')
 args = parser.parse_args()
-if (args.no_period or args.nuisance != 'median' or args.reference != 'none' or args.percentile != '2.5' or args.scatter is not None or args.shift != 0.0 or args.grid != 'standard' or args.ecc != 'all') and not args.tag:
+if (args.no_period or args.nuisance != 'median' or args.reference != 'none' or args.percentile != '2.5' or args.scatter is not None or args.shift != 0.0 or args.grid != 'standard' or args.ecc != 'all' or args.cut != 0.0) and not args.tag:
     parser.error('give --tag for any variant, so that the files of the adopted analysis are not overwritten')
 
 PARTS_OF = {'giant_planets': ['giant_planets'], 'brown_dwarfs': ['brown_dwarfs'], 'q_below_0.1': ['giant_planets', 'brown_dwarfs'],
@@ -105,6 +115,9 @@ for name in PARTS_OF[args.set]:
     observed = amplitude_hosts(G[name])
     if args.ecc != 'all':
         observed = observed[(observed.eccentricity < 0.4) == (args.ecc == 'low')]
+    if args.cut != 0.0:
+        margin = np.log10(observed.amp_pct.values) - np.interp(observed.t4_Tmag.values, THRESHOLD['tmag'], THRESHOLD['log_amp'])
+        observed = observed[margin > args.cut]
     observed_parts.append(observed)
 obs_x = np.concatenate([d.log_sin_i.values for d in observed_parts])
 obs_y = np.concatenate([d.amp_resid.values for d in observed_parts])
@@ -148,7 +161,13 @@ def one(task):
         if args.reference == 'detected':
             reference = np.interp(mean0 + period_term - level, REFERENCE_GRID, reference_table(part_index, draw), left=np.nan, right=np.nan)
         i_true = np.deg2rad(inc + inc_err * rng.normal(size=n))
-        if truth == 'iso':
+        if args.mix:
+            kappa = 1.0 / np.deg2rad(args.sigma_al) ** 2
+            u = rng.random(n)
+            cos_psi = np.clip(1.0 + np.log(u + (1.0 - u) * np.exp(-2.0 * kappa)) / kappa, -1, 1)
+            iso = rng.random(n) < truth / 100.0
+            cos_psi[iso] = rng.uniform(-1, 1, iso.sum())
+        elif truth == 'iso':
             cos_psi = rng.uniform(-1, 1, n)
         elif truth == 0:
             cos_psi = np.ones(n)
@@ -160,16 +179,29 @@ def one(task):
         cos_star = cos_psi * np.cos(i_true) + sin_psi * np.sin(i_true) * np.cos(2 * np.pi * rng.random(n))
         log_sin_star = args.beta * np.log10(np.clip(np.sqrt(np.clip(1 - cos_star ** 2, 0, 1)), 1e-3, 1))
         noise = s * rng.normal(size=n)
-        detected = (rng.random(n) < p_active) & (mean0 + period_term + log_sin_star + noise > level) & kept & np.isfinite(reference)
+        sin_orb = np.abs(np.sin(np.deg2rad(inc)))
+        p_act = p_active if args.gamma_act == 0 else 1.0 / (1.0 + (1.0 / p_active - 1.0) * np.exp(-args.gamma_act * (sin_orb - 0.75)))
+        threshold = level + args.cut - args.gamma_thr * (sin_orb - 0.75)
+        detected = (rng.random(n) < p_act) & (mean0 + period_term + log_sin_star + noise > threshold) & kept & np.isfinite(reference)
+        if args.fractions:
+            folded = np.mod(inc, 180.0)
+            edge = np.where(folded > 90, 180 - folded, folded) >= 60
+            xs.append(np.array([detected[edge & kept].sum(), (edge & kept).sum(), detected[~edge & kept].sum(), (~edge & kept).sum()]))
+            continue
         xs.append(np.log10(np.clip(np.abs(np.sin(np.deg2rad(inc))), 1e-3, 1))[detected])
         ys.append((log_sin_star + noise - reference)[detected])
+    if args.fractions:
+        c = np.sum(xs, axis=0)
+        return truth, float(c[0] / c[1] - c[2] / c[3]) if c[1] and c[3] else np.nan
     x = np.concatenate(xs)
     y = np.concatenate(ys)
     return truth, theil_sen(x, y) if len(x) > 5 else np.nan
 
 
 if __name__ == '__main__':
-    if args.grid == 'standard':
+    if args.mix:
+        truths = list(range(0, 101, 5))
+    elif args.grid == 'standard':
         truths = list(range(0, 42, 2)) + [45, 50, 55, 60, 70, 80, 90, 100, 120, 150, 180, 'iso']
     else:
         truths = list(range(0, 41, 1)) + [45, 50, 55, 60, 70, 80, 90, 100, 120, 150, 180, 'iso']
@@ -186,18 +218,18 @@ if __name__ == '__main__':
     if bad:
         raise SystemExit('too many failed simulated samples (valid of %d): %s' % (args.nsim, bad))
     (OUT / 'sims').mkdir(exist_ok=True)
-    name = 'slopes_%s_beta%.2f%s.json' % (args.set, args.beta, ('_' + args.tag) if args.tag else '')
+    name = '%s_%s_beta%.2f%s.json' % ('fractions' if args.fractions else 'slopes', args.set, args.beta, ('_' + args.tag) if args.tag else '')
     target = OUT / 'sims' / name
     if target.exists() and not args.overwrite:
         previous = json.loads(Path(target).read_text())['meta'].get('nsim', 0)
         if previous > args.nsim:
             raise SystemExit('%s holds %d simulations per point; refusing to replace it with %d (use --tag or --overwrite)' % (target, previous, args.nsim))
     meta = {'set': args.set, 'beta': args.beta, 'nsim': args.nsim, 'period': not args.no_period, 'scatter': args.scatter, 'shift': args.shift, 'grid': args.grid,
-            'nuisance': args.nuisance, 'ecc': args.ecc, 'percentile': args.percentile, 'reference': args.reference, 'seed_scheme': 'max(10000, nsim) * grid index + sample index',
+            'nuisance': args.nuisance, 'ecc': args.ecc, 'cut': args.cut, 'percentile': args.percentile, 'reference': args.reference, 'gamma_act': args.gamma_act, 'gamma_thr': args.gamma_thr, 'mix': args.mix, 'sigma_al': args.sigma_al, 'seed_scheme': 'max(10000, nsim) * grid index + sample index',
             'valid_per_point': valid, 'scatter_used': [float(np.median(p['s'])) for p in PARTS], 'c_P_used': [float(np.median(p['c_p'])) for p in PARTS]}
     tmp = target.with_suffix('.tmp')
     with open(tmp, 'w') as handle:
         json.dump({'observed': OBSERVED, 'meta': meta, 'sims': sims}, handle)
     tmp.replace(target)
     print('%s: observed slope %.3f | aligned %.3f | isotropic %.3f | %d sims in %.0f s -> outputs/sims/%s' % (
-        args.set, OBSERVED, np.mean(sims['0']), np.mean(sims['iso']), len(res), time.time() - start, name), flush=True)
+        args.set, OBSERVED, np.mean(sims['0']), np.mean(sims['100' if args.mix else 'iso']), len(res), time.time() - start, name), flush=True)

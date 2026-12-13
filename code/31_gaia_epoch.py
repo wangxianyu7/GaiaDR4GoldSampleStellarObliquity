@@ -17,7 +17,7 @@ from scipy.stats import spearmanr
 
 from common import DATA, Q_GP, Q_STARS, amplitude_hosts, gold_all, groups, load_sample, permutation_test, save_json, strata_of, theil_sen, wide_binary_ids
 
-N_PERM = 100_000
+N_PERM = 1_000_000
 TEFF = 'teff_gspspec_calib'
 MIN_EPOCHS = 20
 

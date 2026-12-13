@@ -5,7 +5,7 @@ import pandas as pd
 
 from common import DATA, amplitude_hosts, gold_searched_all, groups, save_json, slope_test, wide_binary_ids
 
-N_PERMUTATIONS = 100_000
+N_PERMUTATIONS = 1_000_000
 flags = pd.read_csv(DATA / 'wide_binaries' / 'gold_wide_binaries.csv', dtype={'source_id': 'int64'})
 wide = flags[flags.wide_binary]
 everything = gold_searched_all()

@@ -7,7 +7,7 @@ import numpy as np
 
 from common import amplitude_hosts, groups, permutation_test, save_json, strata_of
 
-N_PERM = 100_000
+N_PERM = 1_000_000
 CUTS = (30.0, 20.0, 15.0, 10.0)
 G = groups()
 results = {}

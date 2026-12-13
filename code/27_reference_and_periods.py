@@ -44,7 +44,7 @@ print('distance to the 64th reference star: T < 10 (%d hosts) %.2f, fainter %.2f
 
 q = amplitude_hosts(G['q_below_0.1'])
 short = q[q.prot < 12].reset_index(drop=True)
-r = slope_test(short, n_perm=100_000, seed=270)
+r = slope_test(short, n_perm=1_000_000, seed=270)
 r['N_amp'] = int(len(short))
 results['q_below_0.1_period_below_12d'] = r
 print('q < 0.1, P < 12 d: %d hosts, slope %.2f +/- %.2f, %.1f sigma' % (len(short), r['slope'], r['perm_sd'], r['sigma']))

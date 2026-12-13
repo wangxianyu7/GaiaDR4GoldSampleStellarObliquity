@@ -22,7 +22,7 @@ for name in ('giant_planets', 'brown_dwarfs', 'q_below_0.1', 'stellar_companions
     for label, strata in (('orbit significance', strata_of(h.significance.values)), ('T mag', strata_of(h.t4_Tmag.values))):
         blocks = [np.where(strata == s)[0] for s in np.unique(strata)]
         observed = x[detected].mean() - x[~detected].mean()
-        null = np.empty(20000)
+        null = np.empty(1_000_000)
         for k in range(len(null)):
             xp = x.copy()
             for b in blocks:
