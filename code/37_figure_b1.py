@@ -68,54 +68,54 @@ rows = [
     ('Uniform prior on $\\sigma$', D['q_below_0.1_beta1.00']['uniform'], 'filled'),
     ('Selection model marginalized', post_from_sims('slopes_q_below_0.1_beta1.00_marg.json'), 'filled'),
     ('Detected-star reference', D['detref_q_below_0.1_beta1.00']['FW'], 'filled'),
-    ('Detection vs inclination, activity', DC['detact']['dispersion'], 'filled'),
-    ('Detection vs inclination, threshold', DC['detthr']['dispersion'], 'filled'),
+    ('Detection vs inclination', DC['detact']['dispersion'], 'filled'),
     ('Other samples, estimators', None, 'header'),
     ('$e<0.4$ (84 hosts)', D['ecc_low_q_below_0.1_beta1.00']['FW'], 'open'),
     ('$e\\geq0.4$ (128 hosts)', D['ecc_high_q_below_0.1_beta1.00']['FW'], 'open'),
     ('Within-host adjustment, linear$^\\ast$', D['alt_slope_q_below_0.1_beta1.00_hosts_linear']['FW'], 'grey'),
     ('Within-host adjustment, quadr.$^\\ast$', D['alt_slope_q_below_0.1_beta1.00_hosts_quadratic']['FW'], 'grey'),
 ]
-BLUE, RED, GREY = '#2166ac', '#d6604d', '0.55'
+BAND = 'gainsboro'   # grey shading; all points and lines black
 fig = plt.figure(figsize=(7.2, 2.85))
 ax = fig.add_axes([0.285, 0.17, 0.19, 0.8])
 n = len(rows)
 y = np.arange(n)[::-1]
-ax.axvspan(FID['lo68'], FID['hi68'], color=BLUE, alpha=0.12, lw=0)
+ax.axvspan(FID['lo68'], FID['hi68'], color=BAND, lw=0)
 for yy, (label, r, kind) in zip(y, rows):
     if kind == 'header':
         ax.text(-0.04, yy, label, transform=ax.get_yaxis_transform(), ha='right', va='center', fontsize=7.5, weight='bold')
         continue
-    color = {'main': BLUE, 'grey': GREY}.get(kind, 'k')
-    face = 'white' if kind in ('open', 'grey') else color
+    color = 'k'
+    face = color
     ax.plot([r['lo68'], r['hi68']], [yy, yy], color=color, lw=1.8, solid_capstyle='butt')
     ax.plot(r['median'], yy, 'o', color=color, mfc=face, mec=color, ms=3.8)
     ax.text(-0.04, yy, label, transform=ax.get_yaxis_transform(), ha='right', va='center', fontsize=7.2)
 ax.set_yticks([])
 ax.set_ylim(-0.7, n - 0.3)
 ax.set_xlim(0, 40)
-ax.set_xlabel(r'(a) Obliquity dispersion $\sigma$ (deg)')
+ax.set_xlabel(r'Obliquity dispersion ($\sigma$, deg)')
 for sp in ('top', 'right', 'left'):
     ax.spines[sp].set_visible(False)
 
 axb = fig.add_axes([0.56, 0.17, 0.18, 0.75])
-betas = [0.40, 0.65, 1.00, 1.20]
-bd = [JB['q_below_0.1']['fixed_beta_%.2f' % b] for b in betas]
-axb.fill_between(betas, [d['sigma_lo68'] for d in bd], [d['sigma_hi68'] for d in bd], color=BLUE, alpha=0.18, lw=0, label='68%')
-axb.plot(betas, [d['sigma_median'] for d in bd], 'o-', color=BLUE, ms=3.5, label='median')
+bc = JB['q_below_0.1']['fixed_beta_curve']                 # sigma quantiles every 0.01 in beta
+
+axb.fill_between(bc['beta'], bc['sigma_lo68'], bc['sigma_hi68'], color=BAND, lw=0, label='68%')
+axb.plot(bc['beta'], bc['sigma_median'], '-', color='k', label='median')
 axb.axvline(1.0, color='k', lw=0.6, ls=':')
-axb.set_xlabel(r'(b) Amplitude exponent $\beta$')
-axb.set_ylabel(r'$\sigma$ (deg)')
+axb.set_xlabel(r'Amplitude exponent ($\beta$)')
+axb.set_ylabel(r'Obliquity dispersion ($\sigma$, deg)')
+axb.set_xlim(0.4, 1.2)
 axb.legend(fontsize=6.5, loc='upper left', frameon=False)
 
 axc = fig.add_axes([0.8, 0.17, 0.18, 0.75])
-cuts = [0.0, 0.2, 0.3, 0.4, 0.5]
-cd = [FID] + [KT['%.1f' % c]['beta1.00']['FW'] for c in cuts[1:]]
-axc.fill_between(cuts, [d['lo68'] for d in cd], [d['hi68'] for d in cd], color=BLUE, alpha=0.18, lw=0)
-axc.plot(cuts, [d['median'] for d in cd], 'o-', color=BLUE, ms=3.5)
-axc.set_xlabel(r'(c) Truncation margin $\Delta$ (dex)')
-axc.set_xticks(cuts)
-axc.set_xlim(-0.08, 0.62)
+cuts = [0.0] + sorted(float(c) for c in KT)                 # 0 (adopted) and every 0.05 dex up to 0.5
+cd = [FID] + [KT['%g' % c]['beta1.00']['FW'] for c in cuts[1:]]
+axc.fill_between(cuts, [d['lo68'] for d in cd], [d['hi68'] for d in cd], color=BAND, lw=0)
+axc.plot(cuts, [d['median'] for d in cd], '-', color='k')
+axc.set_xlabel(r'Truncation margin ($\Delta$, dex)')
+axc.set_xticks([0.0, 0.1, 0.2, 0.3, 0.4, 0.5])
+axc.set_xlim(0, 0.5)
 for a in (axb, axc):
     a.set_ylim(0, 40)
     for sp in ('top', 'right'):

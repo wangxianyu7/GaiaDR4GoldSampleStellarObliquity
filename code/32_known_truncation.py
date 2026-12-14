@@ -13,7 +13,7 @@ import numpy as np
 
 from common import DATA, OUT, amplitude_hosts, groups, permutation_test, save_json, strata_of
 
-CUTS = (0.2, 0.3, 0.4, 0.5)
+CUTS = (0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5)   # the half steps only draw the curve of Figure B1
 N_PERM = 1_000_000
 THRESHOLD = json.loads((DATA / 'selection' / 'detection_threshold.json').read_text())['2.5']
 
@@ -55,9 +55,9 @@ def posterior(name, prior):
 hosts = amplitude_hosts(groups()['q_below_0.1'])
 margin = np.log10(hosts.amp_pct.values) - np.interp(hosts.t4_Tmag.values, THRESHOLD['tmag'], THRESHOLD['log_amp'])
 out = {'margin_percentiles_5_25_50_75': [float(v) for v in np.percentile(margin, [5, 25, 50, 75])], 'cuts': {}}
-for k, cut in enumerate(CUTS):
+for cut in CUTS:
     kept = hosts[margin > cut]
-    t = permutation_test(kept.log_sin_i.values, kept.amp_resid.values, strata_of(kept.significance.values), n_perm=N_PERM, seed=320 + k)
+    t = permutation_test(kept.log_sin_i.values, kept.amp_resid.values, strata_of(kept.significance.values), n_perm=N_PERM, seed=318 + round(10 * cut) if round(100 * cut) % 10 == 0 else 400 + round(100 * cut))   # 0.2 -> 320, ..., 0.5 -> 323 as before
     row = {'n': int(len(kept)), 'slope': t['slope'], 'perm_sd': t['perm_sd'], 'sigma': t['sigma'], 'p': t['p']}
     for beta in ('1.00', '0.65'):
         name = 'slopes_q_below_0.1_beta%s_cut%g.json' % (beta, cut)

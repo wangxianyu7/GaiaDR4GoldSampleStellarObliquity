@@ -105,10 +105,19 @@ for group in ('giant_planets', 'q_below_0.1'):
         b_lo95, b_lo, b_med, b_hi = quantiles(BETA_FINE[inside], beta_post, (0.05, 0.16, 0.5, 0.84))
         out['beta_prior_' + name] = {'sigma_median': med, 'sigma_lo68': lo, 'sigma_hi68': hi, 'sigma_up95': up,
                                      'beta_median': b_med, 'beta_lo68': b_lo, 'beta_hi68': b_hi, 'beta_lower95': b_lo95}
-    for beta in (0.4, 0.65, 1.0, 1.2):
+    for beta in (0.4, 0.65, 0.8, 1.0, 1.2):
         row = joint[np.argmin(np.abs(BETA_FINE - beta))]
         lo, med, hi, up = quantiles(SIGMA_FINE, row, (0.16, 0.5, 0.84, 0.95))
         out['fixed_beta_%.2f' % beta] = {'sigma_median': med, 'sigma_lo68': lo, 'sigma_hi68': hi, 'sigma_up95': up}
+    # sigma quantiles at fixed beta on a fine beta grid, for the curve in Figure B1 (middle panel)
+    curve = {'beta': [], 'sigma_median': [], 'sigma_lo68': [], 'sigma_hi68': []}
+    for beta in np.round(np.arange(0.4, 1.2001, 0.01), 2):
+        lo, med, hi = quantiles(SIGMA_FINE, joint[np.argmin(np.abs(BETA_FINE - beta))], (0.16, 0.5, 0.84))
+        curve['beta'].append(float(beta))
+        curve['sigma_median'].append(med)
+        curve['sigma_lo68'].append(lo)
+        curve['sigma_hi68'].append(hi)
+    out['fixed_beta_curve'] = curve
     # largest likelihood over sigma at each beta, relative to the overall maximum: where even perfect alignment cannot give the slope
     profile = like.max(axis=1) / like.max()
     out['beta_profile'] = {'beta': [float(b) for b in BETA_FINE[::20]], 'relative_max_likelihood': [float(v) for v in profile[::20]]}

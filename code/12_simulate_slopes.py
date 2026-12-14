@@ -57,11 +57,15 @@ parser.add_argument('--gamma_thr', type=float, default=0.0,
 parser.add_argument('--mix', action='store_true',
                     help='Section 5.2: the grid is the isotropic fraction in percent (0-100) of a mixture of isotropic spins and an aligned component of dispersion --sigma_al')
 parser.add_argument('--sigma_al', type=float, default=10.0, help='dispersion (deg) of the aligned component in --mix')
+parser.add_argument('--gamma_act_bd', type=float, default=None,
+                    help='Appendix B.3: gamma_act for the brown-dwarf hosts, calibrated on their own detected fractions (default: --gamma_act)')
+parser.add_argument('--gamma_thr_bd', type=float, default=None,
+                    help='Appendix B.3: gamma_thr for the brown-dwarf hosts, calibrated on their own detected fractions (default: --gamma_thr)')
 parser.add_argument('--fractions', action='store_true',
                     help='instead of slopes, record the detected fractions of hosts with orbital inclinations above and below 60 deg')
 parser.add_argument('--overwrite', action='store_true', help='allow replacing an existing file made with more simulations')
 args = parser.parse_args()
-if (args.no_period or args.nuisance != 'median' or args.reference != 'none' or args.percentile != '2.5' or args.scatter is not None or args.shift != 0.0 or args.grid != 'standard' or args.ecc != 'all' or args.cut != 0.0 or args.gamma_act != 0.0 or args.gamma_thr != 0.0 or args.mix or args.fractions) and not args.tag:
+if (args.no_period or args.nuisance != 'median' or args.reference != 'none' or args.percentile != '2.5' or args.scatter is not None or args.shift != 0.0 or args.grid != 'standard' or args.ecc != 'all' or args.cut != 0.0 or args.gamma_act != 0.0 or args.gamma_thr != 0.0 or args.gamma_act_bd is not None or args.gamma_thr_bd is not None or args.mix or args.fractions) and not args.tag:
     parser.error('give --tag for any variant, so that the files of the adopted analysis are not overwritten')
 
 PARTS_OF = {'giant_planets': ['giant_planets'], 'brown_dwarfs': ['brown_dwarfs'], 'q_below_0.1': ['giant_planets', 'brown_dwarfs'],
@@ -128,7 +132,7 @@ for name in PARTS_OF[args.set]:
     p_active = 1.0 / (1.0 + np.exp(-(nu['a0'][:, None] + nu['a1'][:, None] * vel[None, :])))
     level = np.interp(h.t4_Tmag.values, THRESHOLD['tmag'], THRESHOLD['log_amp'])
     twins = twin_log_periods(h) - LOG_P_CENTRE                       # (hosts, K), relative to LOG_P_CENTRE
-    PARTS.append(dict(inc=h.inclination.values, err=h.inclination_error.fillna(0).values, mean0=mean0, s=s, c_p=nu['cP'], p_active=p_active,
+    PARTS.append(dict(name=name, inc=h.inclination.values, err=h.inclination_error.fillna(0).values, mean0=mean0, s=s, c_p=nu['cP'], p_active=p_active,
                       level=level, kept=kept_if_detected(h).values, twins=twins,
                       short=((h.rot_detected == 1) & (h.prot < PROT_MIN)).values))   # detected below 1 d: left out of the detection test, as in the selection fit
     observed = amplitude_hosts(G[name])
@@ -247,8 +251,11 @@ def one(task):
         beta_log_sin_star = args.beta * np.log10(np.clip(np.sqrt(np.clip(1 - cos_star ** 2, 0, 1)), 1e-3, 1))
         noise = s * rng.normal(size=n)
         sin_orb = np.abs(np.sin(np.deg2rad(inc)))
-        p_act = p_active if args.gamma_act == 0 else 1.0 / (1.0 + (1.0 / p_active - 1.0) * np.exp(-args.gamma_act * (sin_orb - 0.75)))
-        threshold = level + args.cut - args.gamma_thr * (sin_orb - 0.75)
+        is_bd = part['name'] == 'brown_dwarfs'
+        gamma_act = args.gamma_act_bd if (is_bd and args.gamma_act_bd is not None) else args.gamma_act
+        gamma_thr = args.gamma_thr_bd if (is_bd and args.gamma_thr_bd is not None) else args.gamma_thr
+        p_act = p_active if gamma_act == 0 else 1.0 / (1.0 + (1.0 / p_active - 1.0) * np.exp(-gamma_act * (sin_orb - 0.75)))
+        threshold = level + args.cut - gamma_thr * (sin_orb - 0.75)
         detected = (rng.random(n) < p_act) & (mean0 + period_term + beta_log_sin_star + noise > threshold) & kept & np.isfinite(reference)
         if args.fractions:
             folded = np.mod(inc, 180.0)
@@ -293,7 +300,7 @@ if __name__ == '__main__':
         if previous > args.nsim:
             raise SystemExit('%s holds %d simulations per point; refusing to replace it with %d (use --tag or --overwrite)' % (target, previous, args.nsim))
     meta = {'set': args.set, 'beta': args.beta, 'nsim': args.nsim, 'period': not args.no_period, 'scatter': args.scatter, 'shift': args.shift, 'grid': args.grid,
-            'nuisance': args.nuisance, 'ecc': args.ecc, 'cut': args.cut, 'percentile': args.percentile, 'reference': args.reference, 'gamma_act': args.gamma_act, 'gamma_thr': args.gamma_thr, 'mix': args.mix, 'sigma_al': args.sigma_al, 'seed_scheme': 'max(10000, nsim) * grid index + sample index',
+            'nuisance': args.nuisance, 'ecc': args.ecc, 'cut': args.cut, 'percentile': args.percentile, 'reference': args.reference, 'gamma_act': args.gamma_act, 'gamma_thr': args.gamma_thr, 'gamma_act_bd': args.gamma_act_bd, 'gamma_thr_bd': args.gamma_thr_bd, 'mix': args.mix, 'sigma_al': args.sigma_al, 'seed_scheme': 'max(10000, nsim) * grid index + sample index',
             'valid_per_point': valid, 'scatter_used': [float(np.median(p['s'])) for p in PARTS], 'c_P_used': [float(np.median(p['c_p'])) for p in PARTS]}
     tmp = target.with_suffix('.tmp')
     with open(tmp, 'w') as handle:

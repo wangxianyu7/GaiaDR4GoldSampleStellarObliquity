@@ -19,14 +19,18 @@ for half in low high; do
   done
 done
 # known truncation in place of the detection model (journal version): giant planets and brown dwarfs
-for cut in 0.2 0.3 0.4 0.5; do
+for cut in 0.1 0.2 0.3 0.4 0.5; do
   for beta in 1.0 0.65; do
     "$PYTHON" code/12_simulate_slopes.py --set q_below_0.1 --beta $beta --nsim 5000 --cut $cut --tag cut$cut
   done
 done
+# half steps, beta = 1 only, for the curve in Figure B1 (right panel)
+for cut in 0.05 0.15 0.25 0.35 0.45; do
+  "$PYTHON" code/12_simulate_slopes.py --set q_below_0.1 --beta 1.0 --nsim 5000 --cut $cut --tag cut$cut
+done
 # detection made to depend on the orbital inclination (Appendix B.3, code/35_detection_coupling.py)
 "$PYTHON" code/12_simulate_slopes.py --set giant_planets --beta 1.0 --nsim 2000 --fractions --tag adopted
 "$PYTHON" code/12_simulate_slopes.py --set giant_planets --beta 1.0 --nsim 2000 --fractions --gamma_act 2.4 --tag detact
-"$PYTHON" code/12_simulate_slopes.py --set giant_planets --beta 1.0 --nsim 2000 --fractions --gamma_thr 8 --tag detthr
-"$PYTHON" code/12_simulate_slopes.py --set q_below_0.1 --beta 1.0 --nsim 5000 --gamma_act 2.4 --tag detact
-"$PYTHON" code/12_simulate_slopes.py --set q_below_0.1 --beta 1.0 --nsim 5000 --gamma_thr 8 --tag detthr
+"$PYTHON" code/12_simulate_slopes.py --set brown_dwarfs --beta 1.0 --nsim 2000 --fractions --tag adopted
+"$PYTHON" code/12_simulate_slopes.py --set brown_dwarfs --beta 1.0 --nsim 2000 --fractions --gamma_act 0.6 --tag detact
+"$PYTHON" code/12_simulate_slopes.py --set q_below_0.1 --beta 1.0 --nsim 5000 --gamma_act 2.4 --gamma_act_bd 0.6 --tag detact
