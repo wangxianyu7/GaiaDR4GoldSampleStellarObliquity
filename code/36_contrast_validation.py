@@ -23,6 +23,18 @@ QX, QY, SX, SY = q.log_sin_i.values, q.amp_resid.values, s.log_sin_i.values, s.a
 
 
 def _boot(args):
+    """Worker: slope contrast q<0.1 minus SC for bootstrap resamples of hosts within each group.
+
+    Parameters
+    ----------
+    args : tuple
+        (n, seed): number of resamples and random seed.
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        Theil-Sen slope differences, in dex per dex of sin i.
+    """
     n, seed = args
     rng = np.random.default_rng(seed)
     out = np.empty(n)
@@ -34,6 +46,18 @@ def _boot(args):
 
 
 def _perm(args):
+    """Worker: slope contrast under group-label permutation of the pooled hosts within cells.
+
+    Parameters
+    ----------
+    args : tuple
+        (n, seed, strata): number of permutations, random seed, and integer cell labels of shape (len(X),).
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        Theil-Sen slope of the relabelled q<0.1 group minus that of the relabelled SC group.
+    """
     n, seed, strata = args
     rng = np.random.default_rng(seed)
     cells = [np.where(strata == c)[0] for c in np.unique(strata)]
@@ -47,6 +71,24 @@ def _perm(args):
 
 
 def run(fn, total, *extra, seed=0):
+    """Split total draws of a worker over N_CPU processes and concatenate the results.
+
+    Parameters
+    ----------
+    fn : callable
+        _boot or _perm.
+    total : int
+        Requested number of draws (each worker does total // N_CPU + 1).
+    *extra
+        Further worker arguments, e.g. the strata array for _perm.
+    seed : int
+        Base seed. Worker c uses seed * 1000 + c.
+
+    Returns
+    -------
+    ndarray
+        All draws, slightly more than total.
+    """
     with get_context('fork').Pool(N_CPU) as pool:
         return np.concatenate(pool.map(fn, [(total // N_CPU + 1, seed * 1000 + c) + extra for c in range(N_CPU)]))
 

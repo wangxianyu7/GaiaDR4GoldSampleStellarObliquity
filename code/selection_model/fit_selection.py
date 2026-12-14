@@ -82,7 +82,29 @@ data = {'p_nodes': jnp.array(period_nodes), 'p_obs': jnp.array(period_obs), 'iso
 
 
 def model(data):
-    scale = numpyro.sample('scale', dist.Uniform(0.01, 180.0))                   # dispersion in degrees
+    """Numpyro model of the selection likelihood of detected and undetected hosts at fixed beta (Appendix C).
+
+    Parameters
+    ----------
+    data : dict of jax arrays
+        'p_nodes' (hosts, nodes) log10 P - LOG_P_CENTRE of twin field rotators, 'p_obs' (hosts,) same for the TARS
+        period (0 if undetected), 'iso_log_sin' (16,) isotropic log10 sin i, 'uniform' (hosts, nodes) uniform deviates
+        for the Fisher draw, 'cos_azimuth' (hosts, nodes) cos of the spin azimuth, 'cos_i', 'sin_i' (hosts, nodes) of the
+        orbital inclination draws, 'covariates' (hosts, 3) z, 'velocity' (hosts,) standardised v_tan, 'log_amp' (hosts,)
+        log10 amplitude in percent (0 if undetected), 'threshold' (hosts,) detection threshold in log10 percent,
+        'detected' (hosts,) bool.
+
+    Returns
+    -------
+    None
+        Samples scale (deg), g0..g2, log_s, cP, a0, a1 and adds the log likelihood as a numpyro factor.
+
+    Notes
+    -----
+    The Fabrycky & Winn prior on kappa = scale^-2 is applied in scale with the Jacobian 2 scale^-3 (scale in rad).
+    The fixed deviates in data make the integrand deterministic in the parameters.
+    """
+    scale =numpyro.sample('scale', dist.Uniform(0.01, 180.0))                   # dispersion in degrees
     scale_rad = jnp.deg2rad(scale)
     numpyro.factor('prior_kappa', -0.75 * jnp.log1p(scale_rad ** -4) - 3 * jnp.log(scale_rad))
     g = jnp.stack([numpyro.sample('g%d' % k, dist.Uniform(*BOUNDS['g%d' % k])) for k in range(N_COVARIATES)])
@@ -102,6 +124,18 @@ def model(data):
     threshold = data['threshold'][:, None]
 
     def p_detect_isotropic(period):
+        """Probability that an active star with this period and isotropic orientation is detected.
+
+        Parameters
+        ----------
+        period : jax array, shape (hosts, k)
+            log10 P (d) relative to LOG_P_CENTRE.
+
+        Returns
+        -------
+        jax array, shape (hosts, k)
+            Detection probability averaged over the 16 isotropic inclination nodes.
+        """
         # probability that a star with this period (relative to LOG_P_CENTRE) and isotropic orientation is detected
         mean = (mean0[:, None] + c_p * period)[:, :, None] + args.beta * data['iso_log_sin'][None, None, :]
         return ndtr((mean - threshold[:, :, None]) / s).mean(axis=2)

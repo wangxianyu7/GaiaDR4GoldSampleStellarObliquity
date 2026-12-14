@@ -22,6 +22,18 @@ MATCHING_UNITS = np.array([100.0, 0.05, 0.3])        # K in Teff, dex in rotatio
 
 
 def is_true(column):
+    """Parse a column of booleans stored as text.
+
+    Parameters
+    ----------
+    column : pandas.Series
+        Values such as True, 'True' or 'true'.
+
+    Returns
+    -------
+    pandas.Series of bool
+        True where the lower-cased string equals 'true'. Missing values give False.
+    """
     return column.astype(str).str.lower().eq('true')
 
 

@@ -39,6 +39,18 @@ TABLE4_COLUMNS = ['TICID', 'dr3_source_id', 'sector', 'best_fit_amplitude', 'p2p
 
 
 def explain_and_stop(missing):
+    """Print where to download the TARS tables and exit with status 0.
+
+    Parameters
+    ----------
+    missing : str or pathlib.Path
+        The table path that was not found, or a note that no path was given.
+
+    Returns
+    -------
+    None
+        Never returns. Calls sys.exit(0).
+    """
     print('TARS table not found: %s' % missing)
     print('Please download tars_table_2.feather and tars_table_4.feather from %s' % ZENODO)
     print('and pass their paths to this script. The extracts made from them are already in %s.' % TARS_DIR)
@@ -46,7 +58,16 @@ def explain_and_stop(missing):
 
 
 def build_id_map():
-    """One DR3 identifier per DR4 source: the same identifier if it exists in DR3, else the probable match, else the nearest."""
+    """Pick one Gaia DR3 identifier per DR4 source from data/gaia/gaia_dr3_neighbourhood.csv.
+
+    Preference order: the same identifier if it exists in DR3, else a probable match, else the smallest angular distance.
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per DR4 source_id with dr3_source_id, angular_distance, same (bool, identical identifier),
+        pm (bool, probable match) and n_dr3_candidates (number of DR3 neighbours).
+    """
     neighbours = pd.read_csv(GAIA_DIR / 'gaia_dr3_neighbourhood.csv')
     neighbours['same'] = neighbours.source_id == neighbours.dr3_source_id
     neighbours['pm'] = neighbours.probable_match.astype(str).str.lower().eq('true')
@@ -57,7 +78,28 @@ def build_id_map():
 
 
 def extract_table2(path, host_dr3, excluded_tic, output_dir):
-    """Rows of the hosts, and the field rotators; returns the TIC identifiers of all stars with a period."""
+    """Write the TARS table-2 rows of the hosts and the field rotators, and return the TIC identifiers of all stars with a period.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        TARS tars_table_2.feather.
+    host_dr3 : set of int
+        Gaia DR3 source identifiers of the hosts.
+    excluded_tic : set of int
+        TIC identifiers kept out of the field (known transiting-planet hosts).
+    output_dir : pathlib.Path
+        Directory for tars_t2_hosts.csv, tars_t2_host_sectors.csv and tars_field_rotators.parquet.
+
+    Returns
+    -------
+    set of int
+        TICID of every star in table 2.
+
+    Notes
+    -----
+    Field rotators need median_amplitude > 0, a period of 0.3 to 40 d, 3500 <= Teff <= 6500 K and a finite T mag.
+    """
     table2 = pd.read_feather(path)
     assert str(table2.dr3_source_id.dtype) == 'int64'
     assert table2.TICID.is_unique
@@ -73,7 +115,25 @@ def extract_table2(path, host_dr3, excluded_tic, output_dir):
 
 
 def summarise_searched(rows):
-    """One row per star: number of searched sectors, TESS magnitude, Teff, and the noise of the valid sectors."""
+    """Summarise TARS table-4 rows into one row per star.
+
+    Parameters
+    ----------
+    rows : pandas.DataFrame
+        Table-4 rows, one per star and TESS sector (columns of TABLE4_COLUMNS).
+
+    Returns
+    -------
+    pandas.DataFrame
+        One row per TICID with dr3_source_id, tess_nsec (searched sectors), t4_teff (K), t4_Tmag (mag), t4_ruwe,
+        t4_parallax (mas), and over valid sectors: tess_nsec_valid, tess_npass, tess_pass_first, tess_log_noise
+        (log10 of the median p2p_rms) and tess_contamratio (median contamination ratio).
+
+    Notes
+    -----
+    A sector is valid if best_fit_amplitude > 0 and p2p_rms > 0. It passes if signal_score > 0.8 and match_prob or
+    harmonic_prob > 0.8.
+    """
     valid = rows[(rows.best_fit_amplitude > 0) & (rows.p2p_rms > 0)].copy()
     valid['pass'] = ((valid.signal_score > 0.8) & ((valid.match_prob > 0.8) | (valid.harmonic_prob > 0.8))).astype(int)
     all_groups = rows.groupby('TICID')
@@ -97,7 +157,29 @@ def summarise_searched(rows):
 
 
 def extract_table4(path, host_dr3, excluded_tic, detected_tic, output_dir):
-    """Per-host summary of the searched sectors, and a 2% sample of the searched field stars."""
+    """Write the per-host summary of the searched sectors and a 2% sample of the searched field stars.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        TARS tars_table_4.feather (Arrow IPC file, read batch by batch because it does not fit in memory).
+    host_dr3 : set of int
+        Gaia DR3 source identifiers of the hosts.
+    excluded_tic : set of int
+        TIC identifiers kept out of the field.
+    detected_tic : set of int
+        TIC identifiers with a TARS period (from extract_table2), used for the detection flag det.
+    output_dir : pathlib.Path
+        Directory for tars_t4_perstar.csv and tars_field_searched.parquet.
+
+    Returns
+    -------
+    None
+
+    Notes
+    -----
+    The 2% field sample is the stars with TICID % 50 == 7, a deterministic selection.
+    """
     import pyarrow as pa
     import pyarrow.ipc as ipc
 

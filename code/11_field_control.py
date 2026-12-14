@@ -24,17 +24,70 @@ REF_UNITS = np.array([100.0, 0.05, 0.3])
 
 
 def unit_vectors(ra_deg, dec_deg):
+    """Convert sky positions to Cartesian unit vectors.
+
+    Parameters
+    ----------
+    ra_deg : array_like, shape (n,)
+        Right ascension (deg).
+    dec_deg : array_like, shape (n,)
+        Declination (deg).
+
+    Returns
+    -------
+    ndarray, shape (n, 3)
+        Unit vectors (x, y, z).
+    """
     ra = np.deg2rad(np.asarray(ra_deg, dtype=float))
     dec = np.deg2rad(np.asarray(dec_deg, dtype=float))
     return np.column_stack([np.cos(dec) * np.cos(ra), np.cos(dec) * np.sin(ra), np.sin(dec)])
 
 
 def matching_coordinates(ra, dec, teff, tmag, distance, sky_scale_deg):
+    """Build the scaled coordinates in which hosts are matched to field stars.
+
+    Parameters
+    ----------
+    ra, dec : array_like, shape (n,)
+        Sky position (deg).
+    teff : array_like, shape (n,)
+        Effective temperature (K), scaled by TEFF_SCALE.
+    tmag : array_like, shape (n,)
+        TESS magnitude, scaled by TMAG_SCALE.
+    distance : array_like, shape (n,)
+        Distance (pc), used as log10 and scaled by LOG_DISTANCE_SCALE.
+    sky_scale_deg : float
+        Angular separation (deg) that counts as one unit.
+
+    Returns
+    -------
+    ndarray, shape (n, 6)
+        Three scaled unit-vector components, then Teff, T mag and log10 distance in scale units.
+
+    Notes
+    -----
+    The unit vector is divided by the chord length of sky_scale_deg, so Euclidean distance in the sky part equals
+    angular separation in units of sky_scale_deg for small angles.
+    """
     sky = unit_vectors(ra, dec) / (2 * np.sin(np.deg2rad(sky_scale_deg) / 2))
     return np.column_stack([sky, np.asarray(teff) / TEFF_SCALE, np.asarray(tmag) / TMAG_SCALE, np.log10(np.asarray(distance)) / LOG_DISTANCE_SCALE])
 
 
 def load_field_stars():
+    """Load the 2% sample of searched TARS field stars, with sky positions, distances and amplitude residuals.
+
+    Returns
+    -------
+    pandas.DataFrame
+        Field stars with 3000 <= Teff <= 7000 K, finite T mag and parallax > 2 mas. Added columns: ra and dec (deg, centre
+        of the level-12 HEALPix cell encoded in the DR3 source identifier), dist (pc), adopted_period (d) and
+        median_amplitude from table 2, log_amp, and amp_resid (dex, NaN where not computed).
+
+    Notes
+    -----
+    The amplitude residual uses the same 64-star reference in (Teff / 100 K, log10 P / 0.05 dex, T / 0.3 mag) as the hosts.
+    The star itself is left out of its own reference when it is its nearest neighbour.
+    """
     field = pd.read_parquet(DATA / 'tars' / 'tars_field_searched.parquet')
     field = field[np.isfinite(field.teff) & field.teff.between(3000, 7000) & field.Tmag.notna() & (field.parallax > 2)].copy()
     # sky position: centre of the level-12 HEALPix cell encoded in the Gaia DR3 source identifier
@@ -60,8 +113,34 @@ def load_field_stars():
 
 
 def control(hosts, field, sky_scale_deg, seed, detected_only=False):
-    """With detected_only, hosts are those of the amplitude test, the field stars are those with a detected period of at least
-    1 d and an amplitude residual, and the matching also uses the rotation period."""
+    """Measure the amplitude slope of field stars that inherit the orbital inclinations of the hosts.
+
+    Section 3.2. Each host is matched to its N_NEIGHBOURS nearest field stars, which receive its log10 sin i.
+    The uncertainty is a bootstrap over hosts (N_BOOT resamples), each host carried with its field stars.
+
+    Parameters
+    ----------
+    hosts : pandas.DataFrame
+        Hosts with ra, dec (deg), t4_teff (K), t4_Tmag (mag), dist (pc), log_sin_i, and prot (d) if detected_only.
+    field : pandas.DataFrame
+        Field stars from load_field_stars.
+    sky_scale_deg : float
+        Sky scale of matching_coordinates (deg).
+    seed : int
+        Seed of the bootstrap random generator.
+    detected_only : bool, default False
+        If True, hosts are those of the amplitude test, field stars need a period of at least PROT_MIN and an amplitude
+        residual, and the matching also uses log10 period scaled by LOG_PERIOD_SCALE.
+
+    Returns
+    -------
+    dict
+        slope, sd (bootstrap sd), N_field_amp, N_hosts, median_sky_sep_deg (deg), median_dTmag (mag), median_dTeff (K).
+
+    Notes
+    -----
+    Missing host Teff and T mag are filled with the median of the hosts before matching.
+    """
     hosts = hosts.reset_index(drop=True)
     if detected_only:
         field = field[field.amp_resid.notna() & (field.adopted_period >= PROT_MIN)].reset_index(drop=True)
@@ -75,6 +154,20 @@ def control(hosts, field, sky_scale_deg, seed, detected_only=False):
     _, idx = tree.query(host_points, k=N_NEIGHBOURS)
 
     def stack(rows):
+        """Compute the Theil-Sen slope of field-star amplitude residuals on the log10 sin i of their hosts.
+
+        Parameters
+        ----------
+        rows : ndarray of int
+            Host indices (repeats allowed, for the bootstrap).
+
+        Returns
+        -------
+        slope : float
+            Theil-Sen slope (dex per unit log10 sin i).
+        n : int
+            Number of field stars used (finite amp_resid and period >= PROT_MIN).
+        """
         star = idx[rows].ravel()
         host = np.repeat(rows, N_NEIGHBOURS)
         ok = np.isfinite(field.amp_resid.values[star]) & (field.adopted_period.values[star] >= PROT_MIN)

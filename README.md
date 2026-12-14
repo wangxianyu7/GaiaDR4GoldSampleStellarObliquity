@@ -54,7 +54,8 @@ flowchart TD
 | Item | Script | Output |
 |---|---|---|
 | Figure 1 (amplitude residual vs inclination, three groups) | `code/15_figure1.py` | `outputs/fig_amplitude_cjbd.pdf` |
-| Figure 2 (slope vs mass ratio, dispersion posteriors) | `code/17_figure2.py` | `outputs/fig_slope_vs_q.pdf` |
+| Figure 2 (graphical model of the forward model) | `code/40_figure_model.py` | `outputs/fig_model.pdf` |
+| Figure 3 (slope vs mass ratio, dispersion posteriors) | `code/17_figure2.py` | `outputs/fig_slope_vs_q.pdf` |
 | Table 1 (slopes, significances, dispersions) | `code/10_slopes.py`, `code/13_dispersion.py` | `outputs/slopes.json`, `outputs/dispersion.json` |
 | Figure A1 (sample properties) | `code/22_sample_properties.py --cdf` | `outputs/fig_sample_properties_cdf.pdf` |
 | Figure B1 (dispersion under model choices) | `code/37_figure_b1.py` | `outputs/fig_dispersion_dependence.pdf` |
@@ -69,7 +70,7 @@ reports as an issue with the *AI-assisted review* template.
 
 ## Reproduce
 
-    bash run_all.sh          # from the repository root; about 1 h on 9 cores
+    bash run_all.sh          # from the repository root; 2 h 20 min on a Mac mini (Apple M6, 12 cores, 16 GB, macOS 27) with 9 worker processes
 
 `run_all.sh` runs every script in `code/` from the tables in `data/` and writes `outputs/`, including the slope simulations
 (`code/run_simulations.sh`). `run_after_sample_change.sh` first refits the selection model for each group and amplitude exponent

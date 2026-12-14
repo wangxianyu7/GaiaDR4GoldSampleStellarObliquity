@@ -5,7 +5,7 @@
    on log10 sin i. Also the Spearman correlation of log sin i with log period.
 2. Matching distance of the hosts brighter than T = 10: distance to the 64th reference star in the scaled units of
    code/03_build_sample.py, against the fainter hosts.
-3. Hosts below q = 0.1 with TARS periods below 12 d (permutation test as in Table 1, 1e5 permutations).
+3. Hosts below q = 0.1 with TARS periods below 12 d (permutation test as in Table 1, 1e6 permutations).
 Writes outputs/reference_and_periods.json.  Run from the top-level directory:  python code/27_reference_and_periods.py"""
 import numpy as np
 import pandas as pd

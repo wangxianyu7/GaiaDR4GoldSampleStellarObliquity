@@ -1,12 +1,9 @@
-"""Appendix A: does the detection of rotation depend on the orbital inclination? Among all searched hosts (after the quality rules), compare
+"""Section 4.1: does the detection of rotation depend on the orbital inclination? Among all searched hosts (after the quality rules), compare
 the mean log10 sin i of the hosts with and without detected rotation; significance by shuffling the inclinations within bins of
 orbit significance (as in the paper), also within bins of T mag. Stellar companions serve as a control.
 Run from the top-level directory:  python code/30_detection_vs_inclination.py   -> outputs/detection_vs_inclination.json"""
-import sys
-from pathlib import Path
 
 import numpy as np
-import pandas as pd
 from scipy.stats import norm
 
 from common import groups, kept_if_detected, strata_of, PROT_MIN, save_json
@@ -16,8 +13,9 @@ rng = np.random.default_rng(0)
 results = {}
 for name in ('giant_planets', 'brown_dwarfs', 'q_below_0.1', 'stellar_companions'):
     h = G[name]
-    h = h[kept_if_detected(h)].reset_index(drop=True)
-    detected = ((h.rot_detected == 1) & (h.prot >= PROT_MIN)).values
+    # hosts of the selection fit: quality rules as if detected, and detected periods below 1 d left out
+    h = h[kept_if_detected(h) & ~((h.rot_detected == 1) & (h.prot < PROT_MIN))].reset_index(drop=True)
+    detected = (h.rot_detected == 1).values
     x = h.log_sin_i.values
     for label, strata in (('orbit significance', strata_of(h.significance.values)), ('T mag', strata_of(h.t4_Tmag.values))):
         blocks = [np.where(strata == s)[0] for s in np.unique(strata)]

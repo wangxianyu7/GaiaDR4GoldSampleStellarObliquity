@@ -1,6 +1,6 @@
 #!/bin/bash
 # Joint constraint on the amplitude exponent beta and the obliquity dispersion sigma, with the selection parameters refitted
-# at each beta and marginalised over their posterior (Appendix C).  Run from the top-level directory.
+# at each beta and marginalised over their posterior (Appendix B.3).  Run from the top-level directory.
 # Step 1 needs jax and numpyro (set PYJAX to that python); its outputs, data/selection/draws/, are shipped with the release,
 # so steps 2 and 3 can be run alone with:  bash code/run_joint_beta_sigma.sh --skip-fits
 set -eo pipefail

@@ -16,6 +16,7 @@ import sys
 from multiprocessing import get_context
 
 import numpy as np
+from scipy.stats import norm
 import pandas as pd
 from scipy.spatial import cKDTree
 
@@ -35,10 +36,43 @@ rows = []
 
 
 def ols(x, y):
+    """Least-squares slope of y on x.
+
+    Parameters
+    ----------
+    x, y : ndarray, shape (n,)
+        log10 sin i and amplitude residual (dex).
+
+    Returns
+    -------
+    float
+        Slope, in dex per dex of sin i.
+    """
     return float(np.polyfit(x, y, 1)[0])
 
 
 def test(d, seed, column='amp_resid', strata='significance', fn='ts'):
+    """Slope of one column on log10 sin i with a stratified permutation test, for one group and one Table B1 case.
+
+    Parameters
+    ----------
+    d : DataFrame
+        Hosts of one group, with columns log_sin_i, significance, t4_Tmag and column.
+    seed : int
+        Seed of the permutations.
+    column : str
+        Response column, e.g. 'amp_resid' (dex), 'log_amp' or 'gres'.
+    strata : {'significance', 'none', 'tmag'}
+        Permutation cells: 12 orbit-significance bins, none, or 8 quantile bins of T magnitude.
+    fn : {'ts', 'ols'}
+        Theil-Sen or least-squares slope.
+
+    Returns
+    -------
+    dict
+        n, slope (units of column per dex of sin i), sd (permutation sd), sigma (equivalent Gaussian of the
+        one-sided p), k (permuted slopes >= observed) and B (number of permutations, N_PERM).
+    """
     d = d.reset_index(drop=True)
     if strata == 'significance':
         s = strata_of(d.significance.values)
@@ -49,20 +83,41 @@ def test(d, seed, column='amp_resid', strata='significance', fn='ts'):
     if fn == 'ts':
         t = permutation_test(d.log_sin_i.values, d[column].values, s, n_perm=N_PERM, seed=seed)
         return {'n': int(len(d)), 'slope': float(t['slope']), 'sd': float(t['perm_sd']), 'sigma': float(t['sigma']), 'k': int(t['k']), 'B': int(t['B'])}
+    # least-squares slope: permuting x within strata leaves var(x) unchanged, so the slope is cov(x, y) / var(x),
+    # and the significance is the empirical one-sided permutation p-value, as for the Theil-Sen rows
     x, y = d.log_sin_i.values, d[column].values
     rng = np.random.default_rng(seed)
+    xc, yc = x - x.mean(), y - y.mean()
+    var_x = np.sum(xc ** 2)
+    cells = [np.where(s == v)[0] for v in np.unique(s)]
     null = np.empty(N_PERM)
-    for b in range(N_PERM):
-        xs = x.copy()
-        for v in np.unique(s):
-            m = s == v
-            xs[m] = rng.permutation(xs[m])
-        null[b] = ols(xs, y)
-    obs = ols(x, y)
-    return {'n': int(len(d)), 'slope': obs, 'sd': float(null.std()), 'sigma': float((obs - null.mean()) / null.std())}
+    chunk = 10_000
+    for start in range(0, N_PERM, chunk):
+        n = min(chunk, N_PERM - start)
+        xs = np.tile(xc, (n, 1))
+        for c in cells:
+            xs[:, c] = xc[c][np.argsort(rng.random((n, len(c))), axis=1)]
+        null[start:start + n] = xs @ yc / var_x
+    obs = float(xc @ yc / var_x)
+    k = int(np.sum(null >= obs))
+    p = (k + 1) / (N_PERM + 1)
+    return {'n': int(len(d)), 'slope': obs, 'sd': float(null.std()), 'sigma': float(norm.isf(p)), 'k': k, 'B': int(N_PERM)}
 
 
 def _label_chunk(args):
+    """Worker: slope differences under random relabelling of pooled hosts into two groups.
+
+    Parameters
+    ----------
+    args : tuple
+        (x, y, n_first, n, seed, fn): pooled log10 sin i and response arrays of shape (N,), size of the first group,
+        number of relabellings, random seed, and 'ts' or 'ols'.
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        Slope of the first relabelled group minus that of the second.
+    """
     x, y, n_first, n, seed, fn = args
     rng = np.random.default_rng(seed)
     f = ols if fn == 'ols' else theil_sen
@@ -74,6 +129,24 @@ def _label_chunk(args):
 
 
 def label_test(d1, d2, column, seed, fn='ts'):
+    """Contrast of two group slopes, tested by shuffling the group labels of the pooled hosts (Section 4.3).
+
+    Parameters
+    ----------
+    d1, d2 : DataFrame
+        Hosts of the two groups (e.g. q < 0.1 and SC), with columns log_sin_i and column.
+    column : str
+        Response column, e.g. 'amp_resid' (dex).
+    seed : int
+        Base seed. Each of the N_CPU workers uses seed * 1000 + worker index.
+    fn : {'ts', 'ols'}
+        Theil-Sen or least-squares slope.
+
+    Returns
+    -------
+    dict
+        value (slope of d1 minus slope of d2), sd (sd of the label-permutation null) and p_one_sided.
+    """
     x = np.concatenate([d1.log_sin_i.values, d2.log_sin_i.values])
     y = np.concatenate([d1[column].values, d2[column].values])
     f = ols if fn == 'ols' else theil_sen
@@ -84,7 +157,26 @@ def label_test(d1, d2, column, seed, fn='ts'):
 
 
 def run(category, label, frames, seed, column='amp_resid', strata='significance', fn='ts'):
-    """frames: group name -> hosts of that group under the change (missing groups are left blank)."""
+    """Compute one row of Table B1 and append it to rows.
+
+    Parameters
+    ----------
+    category : str
+        Block of Table B1, e.g. 'Method', 'Observations' or 'Host sample'.
+    label : str
+        Name of the case.
+    frames : dict of DataFrame
+        Group name -> hosts of that group under the change. Missing groups are left blank.
+    seed : int
+        Base seed. Group i uses seed + i, the contrasts seed + 7 and seed + 8.
+    column, strata, fn : str
+        Passed to test and label_test.
+
+    Returns
+    -------
+    None
+        The row (per-group test dicts plus diff_q_sc and diff_bd_sc) is appended to the module list rows and printed.
+    """
     frames = {k: v.reset_index(drop=True) for k, v in frames.items()}
     row = {'category': category, 'label': label}
     for i, k in enumerate(NAMES):
@@ -100,16 +192,56 @@ def run(category, label, frames, seed, column='amp_resid', strata='significance'
 
 
 def subset(keep, source=None):
+    """Apply one host selection to every group.
+
+    Parameters
+    ----------
+    keep : callable
+        Takes a group DataFrame and returns a boolean mask.
+    source : dict of DataFrame, optional
+        Group name -> hosts. Defaults to A, the amplitude-test hosts.
+
+    Returns
+    -------
+    dict of DataFrame
+        Group name -> selected hosts, for the names in NAMES.
+    """
     source = source or A
     return {k: source[k][keep(source[k])] for k in NAMES}
 
 
 def resid_lin(y, cols):
+    """Residual of y after a linear least-squares fit on an intercept and the given columns.
+
+    Parameters
+    ----------
+    y : ndarray, shape (n,)
+        Variable to residualise.
+    cols : list of ndarray, each shape (n,)
+        Regressors.
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        y minus its fitted value, in the units of y.
+    """
     X = np.column_stack([np.ones(len(y))] + list(cols))
     return y - X @ np.linalg.lstsq(X, y, rcond=None)[0]
 
 
 def standardise(v):
+    """Subtract the mean and divide by the standard deviation.
+
+    Parameters
+    ----------
+    v : ndarray, shape (n,)
+        Host property in any units.
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        Dimensionless standardised values.
+    """
     return (v - v.mean()) / v.std()
 
 
@@ -121,7 +253,22 @@ run('Method', 'Permutation within bins of T magnitude', A, 120, strata='tmag')
 
 
 def within_host(d, quadratic=False):
-    """Hosts-only adjustment as in code/19_adjustment_check.py: log sin i and log amplitude both regressed on standardised Teff, log P, T."""
+    """Hosts-only adjustment as in code/19_adjustment_check.py, with no field-star reference (Table B1, within-host rows).
+
+    log10 sin i and the raw log10 amplitude are both regressed on standardised Teff, log P and T magnitude.
+
+    Parameters
+    ----------
+    d : DataFrame
+        Hosts of one group, with columns tars_teff, log_prot, tars_Tmag, log_sin_i and log_amp.
+    quadratic : bool
+        If True, also regress on the squares and cross terms.
+
+    Returns
+    -------
+    DataFrame
+        Copy of d with log_sin_i and amp_resid replaced by the two residuals.
+    """
     t, p, m = standardise(d.tars_teff.values), standardise(d.log_prot.values), standardise(d.tars_Tmag.values)
     Z = [t, p, m] + ([t ** 2, p ** 2, m ** 2, t * p, t * m, p * m] if quadratic else [])
     return d.assign(log_sin_i=resid_lin(d.log_sin_i.values, Z), amp_resid=resid_lin(d.log_amp.values, Z))
@@ -157,6 +304,20 @@ if has_pos:
     pos_index = np.flatnonzero(ok_pos)
 
     def local(d, radius=5.0):
+        """Amplitude residual against the 64 matched field rotators within radius deg of each host on the sky.
+
+        Parameters
+        ----------
+        d : DataFrame
+            Hosts of one group, with columns ra, dec (deg), tars_teff, log_prot, tars_Tmag and log_amp.
+        radius : float
+            Sky radius in deg.
+
+        Returns
+        -------
+        DataFrame
+            Copy of d with amp_resid (dex) replaced, hosts with fewer than 64 rotators in the radius dropped.
+        """
         hu = uv(d.ra.values, d.dec.values)
         hprop = np.column_stack([d.tars_teff, d.log_prot, d.tars_Tmag]) / UNITS
         out = np.full(len(d), np.nan)
@@ -183,6 +344,18 @@ sectors = pd.read_csv(DATA / 'tars' / 'tars_t2_host_sectors.csv').drop_duplicate
 
 
 def consistent(d):
+    """Mask of hosts whose TARS sector periods agree (at least two sectors, none more than 10% off).
+
+    Parameters
+    ----------
+    d : DataFrame
+        Hosts of one group, with column dr3_source_id.
+
+    Returns
+    -------
+    ndarray of bool, shape (len(d),)
+        True for hosts with consistent sector periods. Hosts missing from the sector table are False.
+    """
     r = sectors.reindex(d.dr3_source_id.values)
     n_sec = np.array([len([v for v in str(s).split(',') if v not in ('', 'nan')]) for s in r.sector_periods])
     return (n_sec >= 2) & ~r.flag_multiple_periods.fillna(True).astype(bool).values
@@ -244,8 +417,25 @@ for sky in (2.5, 5.0):
 
 
 def rotator_control(hosts, seed, radius=None):
-    """Field rotators matched in Teff, T magnitude and rotation period (as the reference), optionally within radius deg of the host,
-    given the inclination of their host. Eight per host, bootstrap over hosts."""
+    """Field-star control: slope of matched field rotators given the inclination of their host (expected zero).
+
+    Eight rotators per host, matched in Teff, T magnitude and rotation period as for the reference, optionally within
+    radius deg of the host. The uncertainty is a bootstrap over hosts.
+
+    Parameters
+    ----------
+    hosts : DataFrame
+        Hosts of one group, with columns tars_teff, log_prot, tars_Tmag, log_sin_i and, if radius is set, ra and dec (deg).
+    seed : int
+        Seed of the bootstrap.
+    radius : float or None
+        Sky radius in deg, or None for no sky restriction.
+
+    Returns
+    -------
+    dict
+        slope (rotator amp_resid in dex per dex of sin i), sd (bootstrap sd over N_BOOT resamples) and n_hosts.
+    """
     hosts = hosts.reset_index(drop=True)
     hprop = np.column_stack([hosts.tars_teff, hosts.log_prot, hosts.tars_Tmag]) / UNITS
     if radius is None:
@@ -255,11 +445,25 @@ def rotator_control(hosts, seed, radius=None):
         idx = np.zeros((len(hosts), 8), int)
         for i in range(len(hosts)):
             loc = pos_index[np.array(rot_sky.query_ball_point(hu[i], 2 * np.sin(np.radians(radius) / 2)), int)]
+            if len(loc) < 8:
+                raise ValueError('fewer than 8 field rotators within %.1f deg of host %d' % (radius, i))
             idx[i] = loc[np.argsort(((rot_prop[loc] - hprop[i]) ** 2).sum(1))[:8]]
     x = hosts.log_sin_i.values
     y = rot.amp_resid.values[idx]
 
     def slope(h):
+        """Theil-Sen slope of the matched rotators' amplitude residuals on their host's log10 sin i.
+
+        Parameters
+        ----------
+        h : ndarray of int
+            Host indices (possibly repeated, for the bootstrap).
+
+        Returns
+        -------
+        float
+            Slope, in dex per dex of sin i.
+        """
         return theil_sen(np.repeat(x[h], 8), y[h].ravel())
 
     rng = np.random.default_rng(seed)

@@ -1,9 +1,8 @@
 """Figure B1: dependence of the obliquity dispersion of giant planets and brown dwarfs on model choices.
-The slope variants are in Table 2; this figure shows only the dispersion.
-(a) discrete choices: 68% interval and 95% limit for beta = 1; (b) amplitude exponent beta; (c) known-truncation margin.
-Reads release/outputs only."""
+The slope variants are in Table B1; this figure shows only the dispersion.
+(a) discrete choices: median and 68% interval for beta = 1; (b) amplitude exponent beta; (c) known-truncation margin.
+Reads outputs/ only."""
 import json
-from pathlib import Path
 
 import numpy as np
 import matplotlib
@@ -17,18 +16,43 @@ from common import OUT                     # release outputs/
 
 
 def J(name):
+    """Read a JSON file from outputs/.
+
+    Parameters
+    ----------
+    name : str
+        Path relative to outputs/, e.g. 'dispersion.json'.
+
+    Returns
+    -------
+    dict
+        The parsed JSON.
+    """
     return json.loads((OUT / name).read_text())
 
 
 D, JB, KT = J('dispersion.json'), J('joint_beta_sigma.json'), J('known_truncation.json')['cuts']
 DC = J('detection_coupling.json')['models']
-S = J('slopes.json')
 FID = D['q_below_0.1_beta1.00']['FW']
 FINE = np.linspace(0.05, 180, 3600)
 FW = (1 + (1 / np.deg2rad(FINE) ** 2) ** 2) ** -0.75 * 2 / np.deg2rad(FINE) ** 3
 
 
 def post_from_sims(name):
+    """Dispersion summary from a file of simulated slopes, with the Fabrycky & Winn (2009) prior.
+
+    The likelihood is a KDE of the simulated slopes at the observed slope, linearly interpolated onto FINE.
+
+    Parameters
+    ----------
+    name : str
+        File name in outputs/sims/, e.g. 'slopes_q_below_0.1_beta1.00_marg.json'.
+
+    Returns
+    -------
+    dict
+        median, lo68, hi68 and up95 of sigma, in deg.
+    """
     d = J('sims/' + name)
     keys = sorted([k for k in d['sims'] if k != 'iso'], key=float)
     sig = np.array([float(k) for k in keys])

@@ -53,6 +53,24 @@ PAIRS = [(('giant_planets', 'GP'), ('brown_dwarfs', 'BD')), (('giant_planets', '
 
 
 def smoothed_cdf(values, low, high, log_scale):
+    """Gaussian-kernel estimate of the cumulative distribution of one host property, for the --cdf panels.
+
+    Parameters
+    ----------
+    values : ndarray, shape (n,)
+        Property of the hosts of one group, in the units of the panel (e.g. K, mag, d, percent, au, deg).
+    low, high : float
+        Range of the evaluation grid, in the same units.
+    log_scale : bool
+        If True, the kernel and grid are in log10 of the property.
+
+    Returns
+    -------
+    grid : ndarray, shape (300,)
+        Evaluation points, in the units of values.
+    cdf : ndarray, shape (300,)
+        Cumulative fraction at each grid point.
+    """
     # Gaussian-kernel estimate of the cumulative distribution (Silverman bandwidth), in the logarithm for the logarithmic panels
     v = np.log10(values) if log_scale else values
     lo, hi = (np.log10(low), np.log10(high)) if log_scale else (low, high)

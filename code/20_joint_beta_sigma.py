@@ -24,6 +24,18 @@ BETA_PRIORS = {'0.3-1.2': (0.3, 1.2), '0.5-1.0': (0.5, 1.0)}
 
 
 def likelihood_surface(group):
+    """KDE likelihood of the observed slope on the fine (beta, sigma) grid (Appendix D).
+
+    Parameters
+    ----------
+    group : str
+        Sample name, e.g. 'giant_planets' or 'q_below_0.1' (reads slopes_<group>_beta<beta>_marg.json).
+
+    Returns
+    -------
+    ndarray, shape (len(BETA_FINE), len(SIGMA_FINE))
+        Likelihood (unnormalised), linearly interpolated in sigma (deg) and then in beta.
+    """
     rows = []
     for beta in BETAS:
         d = json.loads((OUT / 'sims' / ('slopes_%s_beta%.2f_marg.json' % (group, beta))).read_text())
@@ -37,12 +49,42 @@ def likelihood_surface(group):
 
 
 def quantiles(grid, density, probabilities):
+    """Quantiles of a gridded one-dimensional density.
+
+    Parameters
+    ----------
+    grid : ndarray, shape (n,)
+        Grid values (sigma in deg or beta).
+    density : ndarray, shape (n,)
+        Unnormalised density on grid.
+    probabilities : sequence of float
+        Cumulative probabilities in (0, 1].
+
+    Returns
+    -------
+    list of float
+        First grid value whose normalised cumulative sum reaches each probability.
+    """
     cdf = np.cumsum(density)
     cdf = cdf / cdf[-1]
     return [float(grid[np.argmax(cdf >= p)]) for p in probabilities]
 
 
 def highest_density_level(density, mass):
+    """Density level enclosing a given probability mass, for highest-density contours.
+
+    Parameters
+    ----------
+    density : ndarray, any shape
+        Unnormalised density on a grid (here (n_beta_fine, n_sigma_fine)).
+    mass : float
+        Enclosed probability, e.g. 0.68 or 0.95.
+
+    Returns
+    -------
+    float
+        Level such that grid cells above it hold the fraction mass of the total.
+    """
     flat = np.sort(density.ravel())[::-1]
     cumulative = np.cumsum(flat) / flat.sum()
     return float(flat[np.argmax(cumulative >= mass)])

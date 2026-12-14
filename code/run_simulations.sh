@@ -7,7 +7,7 @@ for group in giant_planets brown_dwarfs q_below_0.1 stellar_companions; do
     "$PYTHON" code/12_simulate_slopes.py --set $group --beta $beta --nsim 5000     # Table 1: enough samples that rounding is stable
   done
 done
-# simulated field reference conditioned on detection (Appendix C)
+# simulated field reference conditioned on detection (Appendix D)
 for spec in "giant_planets 1.0" "q_below_0.1 1.0" "q_below_0.1 0.65"; do
   read -r group beta <<< "$spec"
   "$PYTHON" code/12_simulate_slopes.py --set $group --beta $beta --nsim 5000 --reference detected --tag detref
@@ -30,9 +30,3 @@ done
 "$PYTHON" code/12_simulate_slopes.py --set giant_planets --beta 1.0 --nsim 2000 --fractions --gamma_thr 8 --tag detthr
 "$PYTHON" code/12_simulate_slopes.py --set q_below_0.1 --beta 1.0 --nsim 5000 --gamma_act 2.4 --tag detact
 "$PYTHON" code/12_simulate_slopes.py --set q_below_0.1 --beta 1.0 --nsim 5000 --gamma_thr 8 --tag detthr
-# mixture of isotropic spins and an aligned component (Section 5.2, code/38_physics_numbers.py)
-for group in q_below_0.1 stellar_companions; do
-  for beta in 1.0 0.65; do
-    "$PYTHON" code/12_simulate_slopes.py --set $group --beta $beta --nsim 5000 --mix --tag mix
-  done
-done

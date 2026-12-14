@@ -30,6 +30,20 @@ rng = np.random.default_rng(0)
 
 
 def bootstrap_sd(idx, n_boot=300):
+    """Standard deviation of the Theil-Sen amplitude slope over bootstrap resamples of one mass-ratio bin.
+
+    Parameters
+    ----------
+    idx : ndarray of int
+        Row indices of the bin in the pooled arrays x (log10 sin i) and y (amplitude residual, dex).
+    n_boot : int
+        Number of bootstrap resamples.
+
+    Returns
+    -------
+    float
+        Standard deviation of the bootstrap slopes, in dex per dex of sin i.
+    """
     slopes = []
     for _ in range(n_boot):
         pick = rng.choice(idx, len(idx))
@@ -59,20 +73,56 @@ PRIOR = (1 + KAPPA ** 2) ** -0.75 * 2.0 / np.deg2rad(FINE) ** 3          # Fabry
 
 
 def soft(colour):
-    """The group colour mixed with white."""
+    """Mix a group colour with white, SOFT parts colour to 1 - SOFT parts white.
+
+    Parameters
+    ----------
+    colour : str
+        Matplotlib colour, e.g. '#2166ac'.
+
+    Returns
+    -------
+    tuple of float
+        RGB triple in 0-1.
+    """
     rgb = np.array(matplotlib.colors.to_rgb(colour))
     return tuple(SOFT * rgb + (1 - SOFT))
 
 
 def interval_text(median, upper, lower):
-    """The interval as in the text: a symmetric one as +/-."""
+    """Format a median and 68% interval as in the text, a symmetric one as +/-.
+
+    Parameters
+    ----------
+    median, upper, lower : int
+        Median and the upper and lower distances to the 68% bounds, in deg.
+
+    Returns
+    -------
+    str
+        LaTeX string such as '$12^{+5}_{-4}\\,^\\circ$'.
+    """
     if upper == lower:
         return r'$%d^\circ\pm%d^\circ$' % (median, upper)
     return r'$%d^{+%d}_{-%d}\,^\circ$' % (median, upper, lower)
 
 
 def posterior(name):
-    """Posterior density of the dispersion for beta = 1, as in 13_dispersion.py."""
+    """Posterior density of the obliquity dispersion for beta = 1, as in 13_dispersion.py.
+
+    The likelihood is a KDE of the simulated slopes at the observed slope, interpolated and lightly smoothed for display,
+    times the Fabrycky & Winn (2009) prior.
+
+    Parameters
+    ----------
+    name : str
+        Group key, e.g. 'giant_planets' or 'q_below_0.1', naming outputs/sims/slopes_<name>_beta1.00.json.
+
+    Returns
+    -------
+    ndarray, shape (len(FINE),)
+        Density on FINE (sigma in deg), normalised to unit area per deg.
+    """
     d = json.loads(Path(OUT / 'sims' / ('slopes_%s_beta1.00.json' % name)).read_text())
     keys = sorted([k for k in d['sims'] if k != 'iso'], key=float)
     sigma = np.array([float(k) for k in keys])

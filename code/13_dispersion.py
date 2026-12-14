@@ -21,6 +21,19 @@ PRIOR = {'FW': (1 + KAPPA ** 2) ** -0.75 * 2.0 / np.deg2rad(FINE) ** 3, 'uniform
 
 
 def load(name):
+    """Read one file of simulated slopes and check that every grid point is usable for a kernel density.
+
+    Parameters
+    ----------
+    name : str
+        File name in outputs/sims/, e.g. 'slopes_giant_planets_beta1.00.json'.
+
+    Returns
+    -------
+    dict
+        'observed' (float, observed Theil-Sen slope), 'meta' (dict) and 'sims' (dict of grid key to list of slopes).
+        Exits if a grid point holds fewer than 95% of nsim finite, non-constant slopes.
+    """
     d = json.loads(Path(OUT / 'sims' / name).read_text())
     # every grid point must hold enough finite, non-constant simulated slopes for the kernel density estimate
     for key, values in d['sims'].items():
@@ -31,11 +44,45 @@ def load(name):
 
 
 def grid_of(d):
+    """Sorted dispersion grid of a simulation file, without the isotropic point.
+
+    Parameters
+    ----------
+    d : dict
+        Simulation file as returned by load.
+
+    Returns
+    -------
+    keys : list of str
+        Grid keys of d['sims'], sorted numerically.
+    sig : ndarray, shape (n_grid,)
+        The same dispersions as floats, deg.
+    """
     keys = sorted([k for k in d['sims'] if k != 'iso'], key=float)
     return keys, np.array([float(k) for k in keys])
 
 
 def posterior_from(sims_by_key, keys, sig, obs, prior):
+    """Posterior quantiles of sigma on the FINE grid for one or more observed slopes (Section 3.3).
+
+    Parameters
+    ----------
+    sims_by_key : dict of str to list of float
+        Simulated slopes at each grid dispersion.
+    keys : list of str
+        Grid keys to use, in the order of sig.
+    sig : ndarray, shape (n_grid,)
+        Grid dispersions, deg.
+    obs : ndarray, shape (n_obs,)
+        Observed (or mock) Theil-Sen slopes.
+    prior : ndarray, shape (len(FINE),)
+        Prior density on FINE (PRIOR['FW'] or PRIOR['uniform']).
+
+    Returns
+    -------
+    tuple of 4 ndarray, each shape (n_obs,)
+        16th, 50th, 84th and 95th percentiles of sigma, deg.
+    """
     like = np.array([gaussian_kde(np.asarray(sims_by_key[k]))(obs) for k in keys])      # (n_grid, n_obs)
     like = np.atleast_2d(like.T)
     post = np.array([np.interp(FINE, sig, row) for row in like]) * prior[None, :]
@@ -46,6 +93,20 @@ def posterior_from(sims_by_key, keys, sig, obs, prior):
 
 
 def summary(name, prior='FW'):
+    """Dispersion posterior summary for the observed slope of one simulation file (Table 1).
+
+    Parameters
+    ----------
+    name : str
+        File name in outputs/sims/.
+    prior : str
+        'FW' (Fabrycky & Winn 2009) or 'uniform' in sigma.
+
+    Returns
+    -------
+    dict
+        'observed' (slope), 'median', 'lo68', 'hi68' (central 68% interval) and 'up95' (95% upper limit), deg.
+    """
     d = load(name)
     keys, sig = grid_of(d)
     lo, med, hi, up = posterior_from(d['sims'], keys, sig, np.array([d['observed']]), PRIOR[prior])
@@ -53,7 +114,26 @@ def summary(name, prior='FW'):
 
 
 def perfect_alignment_median(name, prior='FW', n=300):
-    """Posterior median when the data are simulated with perfect alignment (half of the sigma = 0 simulations as mock data)."""
+    """Median posterior median of sigma when the data are simulated with perfect alignment.
+
+    Parameters
+    ----------
+    name : str
+        File name in outputs/sims/.
+    prior : str
+        'FW' or 'uniform'.
+    n : int
+        Number of mock data sets taken from the second half of the sigma = 0 simulations.
+
+    Returns
+    -------
+    float
+        Median over mock data sets of the posterior median, deg.
+
+    Notes
+    -----
+    The first half of every grid point serves as likelihood, so mock data and likelihood never share simulations.
+    """
     d = load(name)
     keys, sig = grid_of(d)
     n_half = len(d['sims']['0']) // 2
@@ -64,6 +144,27 @@ def perfect_alignment_median(name, prior='FW', n=300):
 
 
 def coverage(name, prior='FW', truths=('0', '4', '10', '16', '20', '26', '30', '40')):
+    """Frequentist coverage of the posterior intervals at several true dispersions (Appendix D).
+
+    Parameters
+    ----------
+    name : str
+        File name in outputs/sims/.
+    prior : str
+        'FW' or 'uniform'.
+    truths : tuple of str
+        Grid keys of the true dispersions, deg.
+
+    Returns
+    -------
+    dict of str to dict
+        Per truth: 'cov68' (fraction of 68% intervals containing it), 'cov95_upper' (fraction below the 95% upper
+        limit) and 'median_of_medians' (deg), from up to 1000 mock data sets.
+
+    Notes
+    -----
+    First half of the simulations is the likelihood, the second half the mock data.
+    """
     d = load(name)
     keys, sig = grid_of(d)
     n_half = len(d['sims']['0']) // 2
@@ -78,10 +179,34 @@ def coverage(name, prior='FW', truths=('0', '4', '10', '16', '20', '26', '30', '
 
 
 def half_up(v):
+    """Round half up to an integer (Python round would round half to even).
+
+    Parameters
+    ----------
+    v : float
+        Value to round, deg.
+
+    Returns
+    -------
+    int
+        floor(v + 0.5).
+    """
     return int(np.floor(v + 0.5))
 
 
 def cells(r):
+    """Format a dispersion summary as a LaTeX table cell median^{+upper}_{-lower} in whole degrees.
+
+    Parameters
+    ----------
+    r : dict
+        Summary with 'median', 'lo68' and 'hi68', deg (from summary).
+
+    Returns
+    -------
+    str
+        LaTeX math string, bounds rounded half up before differencing.
+    """
     m = half_up(r['median'])
     return '$%d^{+%d}_{-%d}$' % (m, half_up(r['hi68']) - m, m - half_up(r['lo68']))
 

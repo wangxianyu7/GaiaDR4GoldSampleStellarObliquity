@@ -43,6 +43,22 @@ batches = [ids[k:k + 20] for k in range(0, len(ids), 20)]
 
 
 def fetch(n):
+    """Download the Gaia DR4 G-band epoch photometry of one batch of hosts into raw/batch_<n>.parquet.
+
+    Parameters
+    ----------
+    n : int
+        Index into batches (20 DR4 source identifiers each).
+
+    Returns
+    -------
+    None
+
+    Notes
+    -----
+    Skips batches already on disk, so reruns resume. Up to 5 attempts with 60 s pauses. A batch that still fails is
+    left for the next run.
+    """
     target = RAW / ('batch_%03d.parquet' % n)
     if target.exists():
         return

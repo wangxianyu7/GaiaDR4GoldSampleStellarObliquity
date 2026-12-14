@@ -54,6 +54,18 @@ LABELS = {
 
 
 def cell(r):
+    """Format one group's slope as a Table B1 cell, slope +/- sd and the significance in parentheses.
+
+    Parameters
+    ----------
+    r : dict or None
+        Test result with slope and sd (dex per dex of sin i) and optionally sigma. None or empty gives no data.
+
+    Returns
+    -------
+    str
+        LaTeX cell, e.g. '$0.52\\pm0.18$ ($2.9$)', or '\\nodata'.
+    """
     if not r:
         return '\\nodata'
     tail = '' if r.get('sigma') is None else ' ($%.1f$)' % (round(r['sigma'], 1) + 0.0)
@@ -61,11 +73,32 @@ def cell(r):
 
 
 def diff(r):
+    """Format the contrast q<0.1 minus SC as a Table B1 cell.
+
+    Parameters
+    ----------
+    r : dict or None
+        Label-permutation result with value, sd and p_one_sided. None gives no data.
+
+    Returns
+    -------
+    str
+        LaTeX cell 'value +/- sd (sigma)', the one-sided p converted to an equivalent Gaussian sigma, or '\\nodata'.
+    """
     return '$%.2f\\pm%.2f$ ($%.1f$)' % (r['value'], r['sd'], norm.isf(r['p_one_sided'])) if r else '\\nodata'
 
 
 def matched_split():
-    """GP/BD composition of the q<0.1 hosts matched to the stellar-companion hosts (same matching as code/33_bias_tests.py)."""
+    """GP/BD composition of the q<0.1 hosts matched to the stellar-companion hosts (Table B1, note b).
+
+    Uses the same matching as code/33_bias_tests.py: the two nearest q<0.1 hosts to each SC host in standardised
+    Teff, T magnitude and log P, with replacement.
+
+    Returns
+    -------
+    tuple of int
+        (number of distinct matched GP hosts, number of distinct matched BD hosts, number of SC hosts).
+    """
     G = groups()
     cols = ['tars_teff', 'tars_Tmag', 'log_prot']
     ref = amplitude_hosts(G['q_below_0.1']).dropna(subset=cols).reset_index(drop=True)

@@ -21,6 +21,19 @@ PRIOR = (1 + KAPPA ** 2) ** -0.75 * 2.0 / np.deg2rad(FINE) ** 3      # Fabrycky 
 
 
 def posterior(name):
+    """Dispersion posterior with the Fabrycky & Winn prior for one simulation file (Appendix B.3).
+
+    Parameters
+    ----------
+    name : str
+        File name in outputs/sims/, e.g. 'slopes_q_below_0.1_beta1.00_detact.json'.
+
+    Returns
+    -------
+    dict
+        'median', 'lo68', 'hi68', 'up95' (deg), 'observed' (Theil-Sen slope), and the mean simulated slopes
+        'aligned_slope' (sigma = 0) and 'isotropic_slope'.
+    """
     d = json.loads((OUT / 'sims' / name).read_text())
     keys = sorted([k for k in d['sims'] if k != 'iso'], key=float)
     sig = np.array([float(k) for k in keys])

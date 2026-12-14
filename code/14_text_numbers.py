@@ -20,7 +20,7 @@ R['gold_searched'] = int(len(searched_all))            # searched by TARS, befor
 R['gold_searched_kept'] = int(len(searched))           # the sample of the Letter
 print('gold %d, searched %d, kept %d' % (R['gold_total'], R['gold_searched'], R['gold_searched_kept']))
 
-# --- eccentricity split against the relation of Biddle & Zhang (2026), Section 4.4
+# --- eccentricity split against the relation of Biddle & Zhang (2026), not in the Letter any more, kept for reference
 # Their relation is for the rms of Delta i = |i_star - i_orb| (radians), a lower limit to the obliquity.  For a Fisher
 # distribution this rms is close to sigma = kappa^-1/2 at small sigma and falls below it at larger sigma, so it is
 # converted to the equivalent Fisher sigma by simulation with the orbital inclinations of the q < 0.1 hosts.
@@ -31,6 +31,26 @@ mean_slope = np.array([np.mean(sims['%g' % g]) for g in grid])
 
 
 def rms_inclination_difference(sigma_deg, inclinations_deg, n_rep=2000, seed=0):
+    """Rms of |i_star - i_orb| for spins drawn from a Fisher distribution about the orbit normal.
+
+    Used to convert the Biddle & Zhang (2026) rms relation into an equivalent Fisher dispersion (Section 5.2).
+
+    Parameters
+    ----------
+    sigma_deg : float
+        Fisher dispersion sigma = kappa^-1/2 of the obliquity, in deg.
+    inclinations_deg : ndarray, shape (n,)
+        Folded orbital inclinations of the hosts, in deg (0-90).
+    n_rep : int
+        Number of spin draws per host.
+    seed : int
+        Seed of the random generator.
+
+    Returns
+    -------
+    float
+        Rms of i_star - i_orb in deg, with i_star folded to 0-90 deg.
+    """
     rng = np.random.default_rng(seed)
     i_orb = np.tile(np.deg2rad(inclinations_deg), n_rep)
     kappa = 1.0 / np.deg2rad(sigma_deg) ** 2
@@ -47,6 +67,18 @@ RMS_GRID = np.array([rms_inclination_difference(sg, below.inc_folded.values) for
 
 
 def fisher_sigma(rms_deg):
+    """Fisher dispersion that gives this rms inclination difference, interpolated on RMS_GRID.
+
+    Parameters
+    ----------
+    rms_deg : float
+        Rms of |i_star - i_orb| in deg.
+
+    Returns
+    -------
+    float
+        Equivalent Fisher sigma in deg (clipped to the 2-45 deg grid).
+    """
     return float(np.interp(rms_deg, RMS_GRID, SIGMA_GRID))
 
 

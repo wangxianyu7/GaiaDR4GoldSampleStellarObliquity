@@ -21,13 +21,42 @@ field_log_amp = np.log10(field.median_amplitude.values)
 
 
 def residuals(h, log_p):
+    """Amplitude residuals against the 64 nearest TARS field rotators, matched as in code/03_build_sample.py.
+
+    Parameters
+    ----------
+    h : DataFrame
+        Amplitude-test hosts, with columns tars_teff (K), tars_Tmag (mag) and amp_pct (TARS median amplitude, percent).
+    log_p : ndarray, shape (len(h),)
+        log10 rotation period of each host, in days (possibly altered).
+
+    Returns
+    -------
+    ndarray, shape (len(h),)
+        log10 host amplitude minus median log10 amplitude of the matched field stars, in dex.
+    """
     points = np.column_stack([h.tars_teff, log_p, h.tars_Tmag]) / UNITS
     neighbours = tree.query(points, k=64)[1]
     return np.log10(h.amp_pct.values) - np.median(field_log_amp[neighbours], axis=1)
 
 
 def random_error_slopes(h, fraction, rng):
-    """Slopes after a random fraction of the hosts get their period multiplied or divided by two."""
+    """Theil-Sen slopes after a random fraction of the hosts get their period multiplied or divided by two.
+
+    Parameters
+    ----------
+    h : DataFrame
+        Amplitude-test hosts, with columns log_sin_i, prot (d) and the columns used by residuals.
+    fraction : float
+        Probability that a host's period is wrong (0.30 in Appendix B).
+    rng : numpy.random.Generator
+        Random generator.
+
+    Returns
+    -------
+    ndarray, shape (N_REAL,)
+        Slopes of the rebuilt amplitude residual (dex) against log10 sin i.
+    """
     x = h.log_sin_i.values
     log_p = np.log10(h.prot.values)
     slopes = []
@@ -57,6 +86,18 @@ id_map = pd.read_csv(DATA / 'tars' / 'id_map.csv').set_index('source_id').dr3_so
 
 
 def numbers(text):
+    """Parse a comma-separated list of numbers from the TARS sector table, dropping blanks and 'nan'.
+
+    Parameters
+    ----------
+    text : str or float
+        Cell such as '3.2,3.1,nan'.
+
+    Returns
+    -------
+    ndarray of float
+        The parsed values (empty if none).
+    """
     return np.array([float(v) for v in str(text).split(',') if v not in ('', 'nan')])
 
 

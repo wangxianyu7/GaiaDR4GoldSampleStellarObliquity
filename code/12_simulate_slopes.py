@@ -8,7 +8,7 @@ detected when y* exceeds the TESS threshold. The simulated residual is y* - g.z 
 same covariates and period and isotropic spins define the reference, as the data are matched in period. --no_period uses
 the fits without period (nuisance_*_noperiod.json; the first submission version).
 The selection parameters g, s and the activity parameters are the posterior medians of the fit at this beta
-(data/selection/draws/, common.selection_medians), z = (1, T mag, Teff) (common.selection_covariates), and the threshold from
+(data/selection/draws/, common.selection_medians), z = (1, T - 12, (Teff - 4700)/500) (common.selection_covariates), and the threshold from
 data/selection/detection_threshold.json (2.5th percentile of field log amplitudes in 0.5-mag bins).
 With --nuisance draws each simulated sample instead uses a random posterior draw of the selection parameters refitted at this
 beta on the amplitude-test hosts, which marginalises the simulated slopes over the uncertainty of the selection model.
@@ -61,7 +61,7 @@ parser.add_argument('--fractions', action='store_true',
                     help='instead of slopes, record the detected fractions of hosts with orbital inclinations above and below 60 deg')
 parser.add_argument('--overwrite', action='store_true', help='allow replacing an existing file made with more simulations')
 args = parser.parse_args()
-if (args.no_period or args.nuisance != 'median' or args.reference != 'none' or args.percentile != '2.5' or args.scatter is not None or args.shift != 0.0 or args.grid != 'standard' or args.ecc != 'all' or args.cut != 0.0) and not args.tag:
+if (args.no_period or args.nuisance != 'median' or args.reference != 'none' or args.percentile != '2.5' or args.scatter is not None or args.shift != 0.0 or args.grid != 'standard' or args.ecc != 'all' or args.cut != 0.0 or args.gamma_act != 0.0 or args.gamma_thr != 0.0 or args.mix or args.fractions) and not args.tag:
     parser.error('give --tag for any variant, so that the files of the adopted analysis are not overwritten')
 
 PARTS_OF = {'giant_planets': ['giant_planets'], 'brown_dwarfs': ['brown_dwarfs'], 'q_below_0.1': ['giant_planets', 'brown_dwarfs'],
@@ -74,9 +74,26 @@ REFERENCE_GRID = np.linspace(-4.0, 4.0, 161)       # (mean log amplitude - thres
 
 
 def detected_reference_table(s, n_field=20000, seed=12345):
-    """Median simulated amplitude (without the covariate and period terms) of detected field stars with isotropic spins, as a
-    function of the distance of their mean log amplitude above the threshold. The field-star reference of the data is the median
-    of detected rotators matched in Teff, period and T mag, which this term reproduces in the simulation (Appendix D)."""
+    """Median simulated amplitude of detected isotropic field stars versus distance of the mean above the threshold.
+
+    The field-star reference of the data is the median of detected rotators matched in Teff, period and T mag, which this
+    term reproduces in the simulation (Appendix D).
+
+    Parameters
+    ----------
+    s : float
+        Scatter of the latent log10 amplitude, dex.
+    n_field : int
+        Number of simulated field stars.
+    seed : int
+        Seed of the random generator (fixed, so the table is identical across workers).
+
+    Returns
+    -------
+    ndarray, shape (len(REFERENCE_GRID),)
+        Median of beta log10 sin i + s eps over detected stars, dex, without the covariate and period terms.
+        NaN where fewer than 50 stars are detected.
+    """
     rng = np.random.default_rng(seed)
     response = args.beta * np.log10(np.clip(np.sqrt(1.0 - rng.uniform(-1, 1, n_field) ** 2), 1e-3, 1)) + s * rng.normal(size=n_field)
     table = np.full(len(REFERENCE_GRID), np.nan)
@@ -92,6 +109,7 @@ observed_parts = []
 for name in PARTS_OF[args.set]:
     h = G[name]
     h = h[~quality_bad(h)].reset_index(drop=True)
+    h_group = h                                          # the whole group: v_tan is standardised over it, as in fit_selection.py
     if args.ecc != 'all':
         h = h[(h.eccentricity < 0.4) == (args.ecc == 'low')].reset_index(drop=True)
     fit_file = json.loads((DATA / 'selection' / 'draws' / ('nuisance_%s_beta%.2f%s.json' % (name, args.beta, '_noperiod' if args.no_period else ''))).read_text())
@@ -101,7 +119,7 @@ for name in PARTS_OF[args.set]:
         nu = {k: np.array(v) for k, v in fit_file['draws'].items()}
     if 'cP' not in nu:
         nu['cP'] = np.zeros_like(nu['log_s'])
-    fit = h[kept_if_detected(h) & ~((h.rot_detected == 1) & (h.prot < PROT_MIN))]      # the hosts of the selection fit, which standardises v_tan the same way
+    fit = h_group[kept_if_detected(h_group) & ~((h_group.rot_detected == 1) & (h_group.prot < PROT_MIN))]      # the hosts of the selection fit, which standardises v_tan the same way
     cov = selection_covariates(h)
     vel = np.nan_to_num((h.vtan.values - np.nanmean(fit.vtan.values)) / np.nanstd(fit.vtan.values))
     # one row per posterior draw of the selection parameters (a single row for the medians)
@@ -111,7 +129,8 @@ for name in PARTS_OF[args.set]:
     level = np.interp(h.t4_Tmag.values, THRESHOLD['tmag'], THRESHOLD['log_amp'])
     twins = twin_log_periods(h) - LOG_P_CENTRE                       # (hosts, K), relative to LOG_P_CENTRE
     PARTS.append(dict(inc=h.inclination.values, err=h.inclination_error.fillna(0).values, mean0=mean0, s=s, c_p=nu['cP'], p_active=p_active,
-                      level=level, kept=kept_if_detected(h).values, twins=twins))
+                      level=level, kept=kept_if_detected(h).values, twins=twins,
+                      short=((h.rot_detected == 1) & (h.prot < PROT_MIN)).values))   # detected below 1 d: left out of the detection test, as in the selection fit
     observed = amplitude_hosts(G[name])
     if args.ecc != 'all':
         observed = observed[(observed.eccentricity < 0.4) == (args.ecc == 'low')]
@@ -128,7 +147,24 @@ _CACHE = {}
 
 
 def period_cdf(part_index, draw):
-    """Cumulative weights of the period nodes of each host for one draw of the selection parameters (cached per worker)."""
+    """Cumulative weights of the period nodes of each host for one draw of the selection parameters.
+
+    Parameters
+    ----------
+    part_index : int
+        Index of the group in PARTS.
+    draw : int
+        Index of the posterior draw of the selection parameters (0 for the medians).
+
+    Returns
+    -------
+    ndarray, shape (hosts, N_TWINS)
+        Cumulative sum over nodes of common.period_weights, ending at 1 for each host.
+
+    Notes
+    -----
+    Cached per worker process in _CACHE.
+    """
     key = (part_index, draw)
     if key not in _CACHE:
         part = PARTS[part_index]
@@ -138,6 +174,20 @@ def period_cdf(part_index, draw):
 
 
 def reference_table(part_index, draw):
+    """Detected-field reference table for one group and one draw of the selection parameters (Appendix D).
+
+    Parameters
+    ----------
+    part_index : int
+        Index of the group in PARTS.
+    draw : int
+        Index of the posterior draw (selects the scatter s).
+
+    Returns
+    -------
+    ndarray, shape (len(REFERENCE_GRID),)
+        Output of detected_reference_table, dex, cached per worker in _CACHE.
+    """
     key = ('reference', part_index, draw)
     if key not in _CACHE:
         _CACHE[key] = detected_reference_table(PARTS[part_index]['s'][draw])
@@ -145,6 +195,23 @@ def reference_table(part_index, draw):
 
 
 def one(task):
+    """Simulate one sample of hosts at one grid point and measure it like the data (Section 3.3).
+
+    Parameters
+    ----------
+    task : tuple
+        truth : int or str
+            Obliquity dispersion in deg, 'iso' for isotropic spins, or with --mix the isotropic fraction in percent.
+        seed : int
+            Seed of this sample, max(10000, nsim) * grid index + sample index.
+
+    Returns
+    -------
+    tuple
+        truth, as given, and the Theil-Sen slope of the simulated residual against log10 sin i of the detected hosts
+        (dex per dex), or with --fractions the detected fraction above minus below 60 deg inclination.
+        NaN if at most 5 hosts are detected or a fraction is undefined.
+    """
     truth, seed = task
     rng = np.random.default_rng(seed)
     xs = []
@@ -186,7 +253,8 @@ def one(task):
         if args.fractions:
             folded = np.mod(inc, 180.0)
             edge = np.where(folded > 90, 180 - folded, folded) >= 60
-            xs.append(np.array([detected[edge & kept].sum(), (edge & kept).sum(), detected[~edge & kept].sum(), (~edge & kept).sum()]))
+            use = kept & ~part['short']
+            xs.append(np.array([detected[edge & use].sum(), (edge & use).sum(), detected[~edge & use].sum(), (~edge & use).sum()]))
             continue
         xs.append(np.log10(np.clip(np.abs(np.sin(np.deg2rad(inc))), 1e-3, 1))[detected])
         ys.append((log_sin_star + noise - reference)[detected])

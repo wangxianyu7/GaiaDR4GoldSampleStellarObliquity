@@ -3,14 +3,17 @@ Writes outputs/wide_binaries.json. Run from the top-level directory:  python cod
 import numpy as np
 import pandas as pd
 
-from common import DATA, amplitude_hosts, gold_searched_all, groups, save_json, slope_test, wide_binary_ids
+from common import DATA, amplitude_hosts, gold_searched_all, groups, save_json, slope_test
 
 N_PERMUTATIONS = 1_000_000
-flags = pd.read_csv(DATA / 'wide_binaries' / 'gold_wide_binaries.csv', dtype={'source_id': 'int64'})
-wide = flags[flags.wide_binary]
+flags_all = pd.read_csv(DATA / 'wide_binaries' / 'gold_wide_binaries.csv', dtype={'source_id': 'int64'})   # all 1800 gold hosts
 everything = gold_searched_all()
-ids = wide_binary_ids()
+# the TARS-searched hosts only (1753); the 5 wide binaries among the 47 unsearched gold hosts enter only Appendix E
+flags = flags_all[flags_all.source_id.isin(everything.source_id.astype('int64'))]
+wide = flags[flags.wide_binary]
+ids = set(wide.source_id)
 out = {'searched_all': int(len(everything)), 'wide_binaries': int(len(ids)), 'searched_kept': int((~everything.source_id.astype('int64').isin(ids)).sum()),
+       'wide_binaries_all_gold': int(flags_all.wide_binary.sum()),
        'fraction_percent': float(100 * len(ids) / len(everything)), 'in_catalog': int(flags.in_catalog.sum()),
        'separation_au_16_50_84': [float(v) for v in np.percentile(wide.separation_au, [16, 50, 84])],
        'separation_au_min_max': [float(wide.separation_au.min()), float(wide.separation_au.max())], 'groups': {}}

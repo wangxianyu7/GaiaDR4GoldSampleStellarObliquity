@@ -8,7 +8,6 @@ spins, and the dispersion posterior (Fabrycky & Winn prior and uniform prior), f
 Needs outputs/sims/slopes_q_below_0.1_beta*_cut*.json.  Writes outputs/known_truncation.json.
 Run from the top-level directory:  python code/32_known_truncation.py"""
 import json
-from pathlib import Path
 
 import numpy as np
 
@@ -26,7 +25,23 @@ PRIOR = {'FW': (1 + KAPPA ** 2) ** -0.75 * 2.0 / np.deg2rad(FINE) ** 3, 'uniform
 
 
 def posterior(name, prior):
-    """Same posterior as 13_dispersion.py: KDE likelihood of the observed slope on the sigma grid, interpolated in sigma."""
+    """Dispersion posterior for one truncated-sample simulation file, as in 13_dispersion.py.
+
+    KDE likelihood of the observed slope at each grid dispersion, interpolated in sigma onto FINE and times the prior.
+
+    Parameters
+    ----------
+    name : str
+        File name in outputs/sims/, e.g. 'slopes_q_below_0.1_beta1.00_cut0.3.json'.
+    prior : str
+        'FW' (Fabrycky & Winn 2009) or 'uniform' in sigma.
+
+    Returns
+    -------
+    dict
+        'median', 'lo68', 'hi68', 'up95' (deg), 'observed' (Theil-Sen slope) and 'aligned_slope' (mean simulated slope
+        at sigma = 0).
+    """
     d = json.loads((OUT / 'sims' / name).read_text())
     keys = sorted([k for k in d['sims'] if k != 'iso'], key=float)
     sig = np.array([float(k) for k in keys])

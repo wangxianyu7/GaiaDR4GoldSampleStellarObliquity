@@ -29,14 +29,51 @@ rng = np.random.default_rng(0)
 
 
 def smooth(x, y, e, g=GRID):
-    """Gaussian-kernel mean; each host is spread over its inclination uncertainty (width sqrt(WIDTH^2 + e^2))."""
+    """Gaussian-kernel mean of y on a grid of inclinations, each host spread over its inclination uncertainty.
+
+    Parameters
+    ----------
+    x : ndarray, shape (n,)
+        Folded orbital inclinations, in deg.
+    y : ndarray, shape (n,)
+        Amplitude residuals, in dex.
+    e : ndarray, shape (n,)
+        Inclination errors, in deg (0 where missing).
+    g : ndarray, shape (m,)
+        Evaluation grid of inclinations, in deg.
+
+    Returns
+    -------
+    ndarray, shape (m,)
+        Smoothed residual in dex. The kernel width of each host is sqrt(WIDTH^2 + e^2) deg.
+    """
     width = np.sqrt(WIDTH ** 2 + e ** 2)
     w = np.exp(-0.5 * ((g[:, None] - x[None, :]) / width[None, :]) ** 2) / width[None, :]
     return (w * y[None, :]).sum(axis=1) / w.sum(axis=1)
 
 
 def aligned_prediction(group, beta, n_rep=200, n_field=200):
-    """Smoothed amplitude residual expected for perfectly aligned spins (selection model of the group)."""
+    """Smoothed amplitude residual expected for perfectly aligned spins (black curves of Figure 1).
+
+    Simulates host amplitudes with the selection model of the group, applies detection and the quality rules, and
+    subtracts a simulated matched-field median, as in code/12_simulate_slopes.py.
+
+    Parameters
+    ----------
+    group : str
+        Group key of G, e.g. 'giant_planets'.
+    beta : float
+        Exponent of sin i in the amplitude relation (1 or 0.65 in the figure).
+    n_rep : int
+        Number of simulated realisations, pooled before smoothing.
+    n_field : int
+        Size factor of the simulated isotropic field sample (n_field * 50 stars).
+
+    Returns
+    -------
+    ndarray, shape (len(GRID),)
+        Smoothed amplitude residual in dex on GRID (deg).
+    """
     hosts = G[group][~quality_bad(G[group])].reset_index(drop=True)        # as in code/12_simulate_slopes.py
     nu = selection_medians(group, beta)
     n = len(hosts)

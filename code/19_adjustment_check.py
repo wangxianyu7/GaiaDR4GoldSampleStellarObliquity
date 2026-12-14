@@ -20,11 +20,37 @@ results = {}
 
 
 def partial_out(v, Z):
+    """Residual of v after a least-squares fit on an intercept and the columns of Z.
+
+    Parameters
+    ----------
+    v : ndarray, shape (n,)
+        Variable to residualise, e.g. log10 sin i or log10 amplitude.
+    Z : ndarray, shape (n, k)
+        Standardised host covariates (Teff, log P, T mag, and optionally squares and cross terms).
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        v minus its fitted value, in the units of v.
+    """
     design = np.column_stack([np.ones(len(v)), Z])
     return v - design @ np.linalg.lstsq(design, v, rcond=None)[0]
 
 
 def standardise(v):
+    """Subtract the mean and divide by the standard deviation.
+
+    Parameters
+    ----------
+    v : ndarray, shape (n,)
+        Host property in any units.
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        Dimensionless standardised values.
+    """
     return (v - v.mean()) / v.std()
 
 

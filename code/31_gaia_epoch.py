@@ -6,7 +6,7 @@ Metric: log10 rms of the G-band relative flux of each host (flux / median), clip
 Validation (no inclinations, hosts searched by TARS only): metric of hosts with and without a TARS period at fixed G, and its correlation with the TARS
 amplitude; Ca II triplet activity index (residual of a linear fit on Teff) against the metric and against log sin i.
 Test: in each group, the half of the hosts with the highest activity residual; metric regressed linearly on Teff, G, BP-RP
-within that half; Theil-Sen slope on log10 sin i; stratified permutation (1e5). The brown dwarfs are split at the boundary
+within that half; Theil-Sen slope on log10 sin i; stratified permutation (1e6). The brown dwarfs are split at the boundary
 of the two brown-dwarf bins of Figure 2. Also: the 20-60% most active, all hosts, and the raw TESS slope of the lower
 giant-planet bin of Figure 2.
 Writes outputs/gaia_epoch.json. Run from the top-level directory:  python code/31_gaia_epoch.py
@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from common import DATA, Q_GP, Q_STARS, amplitude_hosts, gold_all, groups, load_sample, permutation_test, save_json, strata_of, theil_sen, wide_binary_ids
+from common import DATA, Q_GP, Q_STARS, amplitude_hosts, gold_all, groups, permutation_test, save_json, strata_of, theil_sen, wide_binary_ids
 
 N_PERM = 1_000_000
 TEFF = 'teff_gspspec_calib'
@@ -23,6 +23,20 @@ MIN_EPOCHS = 20
 
 
 def residual(y, columns):
+    """Residual of y after a linear least-squares fit on an intercept and the given columns.
+
+    Parameters
+    ----------
+    y : ndarray, shape (n,)
+        Variable to residualise, e.g. the Gaia metric (log10 rms, dex) or the Ca II activity index.
+    columns : list of ndarray, each shape (n,)
+        Regressors, e.g. Teff (K), G (mag) and BP-RP (mag).
+
+    Returns
+    -------
+    ndarray, shape (n,)
+        y minus its fitted value, in the units of y.
+    """
     design = np.column_stack([np.ones(len(y))] + list(columns))
     return y - design @ np.linalg.lstsq(design, y, rcond=None)[0]
 
@@ -80,6 +94,18 @@ out['brown_dwarf_split_q'] = q_split
 
 
 def hosts_with_activity(key):
+    """Hosts of one group with a Gaia metric, an activity index and complete covariates.
+
+    Parameters
+    ----------
+    key : str
+        Group key of G, e.g. 'giant_planets'.
+
+    Returns
+    -------
+    DataFrame
+        Copy of the group rows with an added column activity (Ca II triplet index residual on Teff).
+    """
     h = G[key]
     h = h[h.source_id.isin(metric.index) & h.source_id.isin(A.index)].dropna(subset=[TEFF, 'phot_g_mean_mag', 'bp_rp', 'log_sin_i', 'significance']).copy()
     h['activity'] = A.loc[h.source_id.values].values
@@ -87,14 +113,40 @@ def hosts_with_activity(key):
 
 
 def slope(h):
+    """Stratified permutation test of the Gaia metric against log10 sin i, after regressing out Teff, G and BP-RP.
+
+    Parameters
+    ----------
+    h : DataFrame
+        Hosts with columns source_id, teff_gspspec_calib (K), phot_g_mean_mag, bp_rp, log_sin_i and significance.
+
+    Returns
+    -------
+    dict
+        n, slope (dex per dex of sin i), sd (permutation sd), sigma (equivalent Gaussian) and p (one-sided).
+    """
     res = residual(metric.loc[h.source_id.values].values, [h[TEFF].values, h.phot_g_mean_mag.values, h.bp_rp.values])
     t = permutation_test(h.log_sin_i.values, res, strata_of(h.significance.values), n_perm=N_PERM, seed=0)
     return {'n': int(len(h)), 'slope': t['slope'], 'sd': t['perm_sd'], 'sigma': t['sigma'], 'p': t['p']}
 
 
 def most_active(top):
-    """The fraction top of each group with the highest activity, with the regression inside that selection
-    (for the brown dwarfs inside the selected brown dwarfs, which are then split at q_split)."""
+    """Gaia-metric slope for the most active fraction of each group (Appendix E).
+
+    The regression on Teff, G and BP-RP is done inside the selection. For the brown dwarfs it is done inside the
+    selected brown dwarfs, which are then split at q_split (the boundary of the two brown-dwarf bins of Figure 2).
+
+    Parameters
+    ----------
+    top : float
+        Fraction of hosts kept, ranked by activity (0.5 = most active half).
+
+    Returns
+    -------
+    dict
+        Keyed by 'giant_planets', 'brown_dwarfs_low_q', 'brown_dwarfs_high_q', 'stellar_companions'. Each value holds
+        n, slope (dex per dex of sin i), sd, sigma, p, q_min and q_max.
+    """
     result = {}
     for key in ('giant_planets', 'brown_dwarfs', 'stellar_companions'):
         h = hosts_with_activity(key)
