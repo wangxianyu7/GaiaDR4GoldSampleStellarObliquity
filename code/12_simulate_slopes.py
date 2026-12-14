@@ -244,12 +244,12 @@ def one(task):
             cos_psi = np.clip(1.0 + np.log(u + (1.0 - u) * np.exp(-2.0 * kappa)) / kappa, -1, 1)
         sin_psi = np.sqrt(1 - cos_psi ** 2)
         cos_star = cos_psi * np.cos(i_true) + sin_psi * np.sin(i_true) * np.cos(2 * np.pi * rng.random(n))
-        log_sin_star = args.beta * np.log10(np.clip(np.sqrt(np.clip(1 - cos_star ** 2, 0, 1)), 1e-3, 1))
+        beta_log_sin_star = args.beta * np.log10(np.clip(np.sqrt(np.clip(1 - cos_star ** 2, 0, 1)), 1e-3, 1))
         noise = s * rng.normal(size=n)
         sin_orb = np.abs(np.sin(np.deg2rad(inc)))
         p_act = p_active if args.gamma_act == 0 else 1.0 / (1.0 + (1.0 / p_active - 1.0) * np.exp(-args.gamma_act * (sin_orb - 0.75)))
         threshold = level + args.cut - args.gamma_thr * (sin_orb - 0.75)
-        detected = (rng.random(n) < p_act) & (mean0 + period_term + log_sin_star + noise > threshold) & kept & np.isfinite(reference)
+        detected = (rng.random(n) < p_act) & (mean0 + period_term + beta_log_sin_star + noise > threshold) & kept & np.isfinite(reference)
         if args.fractions:
             folded = np.mod(inc, 180.0)
             edge = np.where(folded > 90, 180 - folded, folded) >= 60
@@ -257,7 +257,7 @@ def one(task):
             xs.append(np.array([detected[edge & use].sum(), (edge & use).sum(), detected[~edge & use].sum(), (~edge & use).sum()]))
             continue
         xs.append(np.log10(np.clip(np.abs(np.sin(np.deg2rad(inc))), 1e-3, 1))[detected])
-        ys.append((log_sin_star + noise - reference)[detected])
+        ys.append((beta_log_sin_star + noise - reference)[detected])
     if args.fractions:
         c = np.sum(xs, axis=0)
         return truth, float(c[0] / c[1] - c[2] / c[3]) if c[1] and c[3] else np.nan
