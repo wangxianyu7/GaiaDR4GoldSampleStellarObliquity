@@ -52,7 +52,6 @@ flowchart TD
 | Gaia epoch photometry slopes (GP 0.81, SC −0.03) | Abstract, Sec 4.3, App E | `code/31_gaia_epoch.py` | `outputs/gaia_epoch.json` |
 | 38 alternative analyses (Table B1) | App B | `code/33_bias_tests.py`, `code/34_table_bias.py` | `outputs/bias_tests.json`, `outputs/table_bias.tex` |
 | Tidal realignment > 10¹⁶ yr, expected 3σ for a doubled sample | Sec 5.2, Sec 6 | `code/38_physics_numbers.py` | `outputs/physics_numbers.json` |
-| Sagynbayeva & Casey (2026) statistic reproduced (0.845 vs their 0.863); among K dwarfs 0.88 at q < 0.5 vs 0.63 at q ≥ 0.5 | comparison with arXiv:2612.22823 | `code/44_sc_comparison.py` | `outputs/sc_comparison.json` |
 
 **Figures and tables**
 
@@ -68,19 +67,6 @@ flowchart TD
 
 To see these steps run on the real data in a few minutes, open [`notebooks/walkthrough.ipynb`](notebooks/walkthrough.ipynb);
 for the forward model alone, [`notebooks/forward_model.ipynb`](notebooks/forward_model.ipynb).
-
-## Comparison with Sagynbayeva & Casey (2026)
-
-S. Sagynbayeva & A. R. Casey, "Starspots reveal spin-orbit alignment in binaries" ([arXiv:2612.22823](https://arxiv.org/abs/2612.22823)),
-introduced a different test of spin–orbit alignment with *Gaia* DR4: among about 9 × 10⁵ astrometric binaries, they compare how
-often hosts in face-on and edge-on orbits are detected as spotted rotational variables in the DR4 rotation-modulation
-catalogue, relative to peers of the same colour, magnitude, parallax and orbit significance. The method, the sample and all
-definitions are theirs, and the credit for them is theirs. Our Letter uses a different approach (the Theil–Sen slope of TESS
-amplitude residuals against orbital inclination, translated into an obliquity dispersion with a forward model).
-
-`code/43_fetch_sc_sample.py` and `code/44_sc_comparison.py` reproduce their analysis exactly (928,433 hosts and 34,946 variable
-hosts, as in their paper; detection ratio 0.845 against their 0.863), and then apply their statistic to K dwarfs in two bins
-of mass ratio (q from `nss_masses`): 0.88 for q < 0.5 and 0.63 for q ≥ 0.5.
 
 ## Review
 
@@ -119,7 +105,6 @@ reproduces the earlier model without period (`data/selection/draws/*_noperiod.js
 | `data/selection/draws/`, `settings.json` | posterior draws of the selection model for each group and amplitude exponent, and the fit settings | `code/selection_model/fit_selection.py` |
 | `data/gaia_epoch/` | G-band epoch photometry of the searched hosts and their Ca II triplet activity index | *Gaia* DR4 archive (DataLink, `gaiadr4.ap_emission`); `code/06_fetch_gaia_epoch.py` (a few hours) |
 | `data/tars/field_rotator_positions.parquet` | sky positions of the TARS field rotators, for the sky-matched controls of Table B1 | TARS table 2, written once by `code/33_bias_tests.py` |
-| `data/gaia_sc/sc_hosts.parquet` | the 928,433 Gaia DR4 binaries of Sagynbayeva & Casey (2026): orbit, colour, G, Gaia rotation-modulation period and amplitude, nss_masses | *Gaia* DR4 archive (anonymous TAP, about 20 min); `code/43_fetch_sc_sample.py` |
 | `data/wide_binaries/` | flag for hosts in resolved wide binaries | El-Badry, Rix & Heintz (2021), https://zenodo.org/record/4435257 (1.4 GB); `code/05_wide_binaries.py` |
 
 The field-star sample of `02_extract_tars.py` is deterministic (TIC identifier modulo 50), so a rebuild gives the same tables.
