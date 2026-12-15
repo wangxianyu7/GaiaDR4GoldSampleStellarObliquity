@@ -13,9 +13,6 @@ The notebooks in `notebooks/` are saved with their outputs, so they can be read 
 * `notebooks/forward_model.ipynb` collects the forward model of Section 3.3 (Figure 2) in one place: Fisher obliquities, the
   stellar inclination, the amplitude and selection model, one simulated sample, the slope versus dispersion, and the posterior
   of the dispersion. It runs from `data/` alone in about a minute and, with `outputs/`, reproduces Table 1.
-* `notebooks/sc_comparison.ipynb` reproduces, step by step, the detection-ratio test of Sagynbayeva & Casey (2026,
-  [arXiv:2612.22823](https://arxiv.org/abs/2612.22823); method and credit theirs) on their 928,433 *Gaia* DR4 binaries, and applies
-  it to K dwarfs in two bins of mass ratio.
 
 ## Method map
 
@@ -81,7 +78,7 @@ catalogue, relative to peers of the same colour, magnitude, parallax and orbit s
 definitions are theirs, and the credit for them is theirs. Our Letter uses a different approach (the Theil–Sen slope of TESS
 amplitude residuals against orbital inclination, translated into an obliquity dispersion with a forward model).
 
-`notebooks/sc_comparison.ipynb` walks through it step by step. `code/43_fetch_sc_sample.py` and `code/44_sc_comparison.py` reproduce their analysis exactly (928,433 hosts and 34,946 variable
+`code/43_fetch_sc_sample.py` and `code/44_sc_comparison.py` reproduce their analysis exactly (928,433 hosts and 34,946 variable
 hosts, as in their paper; detection ratio 0.845 against their 0.863), and then apply their statistic to K dwarfs in two bins
 of mass ratio (q from `nss_masses`): 0.88 for q < 0.5 and 0.63 for q ≥ 0.5.
 
