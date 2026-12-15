@@ -21,7 +21,7 @@ residual (host amplitude minus the median of 64 matched field rotators) against 
 permutation test, and converted to an obliquity dispersion with simulated populations.
 
 Please:
-1. Read the paper, README.md and walkthrough.ipynb, then the scripts in code/ that produce the numbers you check.
+1. Read the paper, README.md and the notebooks in notebooks/ (walkthrough.ipynb, forward_model.ipynb), then the scripts in code/ that produce the numbers you check.
 2. Check the main claims against the code and data: sample sizes, slopes and permutation significances (Table 1),
    the obliquity dispersions and upper limits, the stellar-companion result, and the robustness tests.
 3. If you can run code, reproduce at least one headline number from data/ (for example the combined giant-planet and
@@ -42,6 +42,6 @@ Be specific and critical. Do not pad the report with praise.
 
 ## Notes for reviewers
 
-- The full pipeline takes about an hour on 9 cores (`bash run_all.sh`); single scripts and `walkthrough.ipynb` run in minutes.
+- The full pipeline takes about an hour on 9 cores (`bash run_all.sh`); single scripts and the notebooks in `notebooks/` run in minutes.
 - AI models can be confidently wrong. Please read the report before posting it, and keep the VERIFIED / CHECKED / INFERRED
   labels so that readers can tell a reproduced number from a guess.

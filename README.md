@@ -5,10 +5,14 @@ Code and data for the analysis of rotational modulation from the TESS All-Sky Ro
 
 ## Read
 
-`walkthrough.ipynb` follows the analysis from the sample to the obliquity dispersions, in the order of the paper, and is
-saved with its outputs, so it can be read on GitHub without running anything. The core steps (the amplitude residual,
-the Theil–Sen slope with its permutation test, and one simulated sample) are written out in plain numpy and checked against
-the scripts.
+Two notebooks in `notebooks/` are saved with their outputs, so they can be read on GitHub without running anything.
+
+* `notebooks/walkthrough.ipynb` follows the analysis from the sample to the obliquity dispersions, in the order of the paper.
+  The core steps (the amplitude residual, the Theil–Sen slope with its permutation test, and one simulated sample) are written
+  out in plain numpy and checked against the scripts.
+* `notebooks/forward_model.ipynb` collects the forward model of Section 3.3 (Figure 2) in one place: Fisher obliquities, the
+  stellar inclination, the amplitude and selection model, one simulated sample, the slope versus dispersion, and the posterior
+  of the dispersion. It runs from `data/` alone in about a minute and, with `outputs/`, reproduces Table 1.
 
 ## Method map
 
@@ -61,7 +65,8 @@ flowchart TD
 | Figure B1 (dispersion under model choices) | `code/37_figure_b1.py` | `outputs/fig_dispersion_dependence.pdf` |
 | Table B1 (robustness) | `code/33_bias_tests.py`, `code/34_table_bias.py` | `outputs/table_bias.tex` |
 
-To see these steps run on the real data in a few minutes, open [`walkthrough.ipynb`](walkthrough.ipynb).
+To see these steps run on the real data in a few minutes, open [`notebooks/walkthrough.ipynb`](notebooks/walkthrough.ipynb);
+for the forward model alone, [`notebooks/forward_model.ipynb`](notebooks/forward_model.ipynb).
 
 ## Review
 
