@@ -164,6 +164,12 @@ out['most_active_half'] = most_active(0.5)
 out['most_active_scan'] = {'%d' % round(100 * top): most_active(top) for top in (0.2, 0.3, 0.4, 0.6)}
 out['all_hosts'] = {key: slope(G[key][G[key].source_id.isin(metric.index)].dropna(subset=[TEFF, 'phot_g_mean_mag', 'bp_rp', 'log_sin_i', 'significance']))
                     for key in ('giant_planets', 'brown_dwarfs', 'q_below_0.1', 'stellar_companions')}
+# the two brown-dwarf bins without the activity cut: regression on all brown dwarfs, then split at q_split (Appendix E)
+bd = G['brown_dwarfs'][G['brown_dwarfs'].source_id.isin(metric.index)].dropna(subset=[TEFF, 'phot_g_mean_mag', 'bp_rp', 'log_sin_i', 'significance']).copy()
+bd['res'] = residual(metric.loc[bd.source_id.values].values, [bd[TEFF].values, bd.phot_g_mean_mag.values, bd.bp_rp.values])
+for name, b in (('brown_dwarfs_low_q', bd[bd.q <= q_split]), ('brown_dwarfs_high_q', bd[bd.q > q_split])):
+    t = permutation_test(b.log_sin_i.values, b.res.values, strata_of(b.significance.values), n_perm=N_PERM, seed=0)
+    out['all_hosts'][name] = {'n': int(len(b)), 'slope': t['slope'], 'sd': t['perm_sd'], 'sigma': t['sigma'], 'p': t['p']}
 lower_gp = np.array_split(amplitude_hosts(TESS_GROUPS['giant_planets']).sort_values('q'), 2)[0]
 out['lower_giant_planet_bin'] = {'q_max': float(lower_gp.q.max()), 'tess_raw_slope': theil_sen(lower_gp.log_sin_i, lower_gp.log_amp),
                                  'tess_residual_slope': theil_sen(lower_gp.log_sin_i, lower_gp.amp_resid)}
