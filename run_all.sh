@@ -36,4 +36,5 @@ bash      code/run_joint_beta_sigma.sh --skip-fits                          # Ap
 "$PYTHON" code/39_influence.py | tee outputs/39_influence.log                             # Appendix B.1: influence diagnostics
 "$PYTHON" code/41_companion_light.py | tee outputs/41_companion_light.log                 # Appendix B.2 and Section 4.3: companion light, Rossby numbers
 "$PYTHON" code/42_rvs_orbits.py | tee outputs/42_rvs_orbits.log                         # Section 2.1: Gaia RVS orbits of the gold hosts
+"$PYTHON" code/44_sc_comparison.py | tee outputs/44_sc_comparison.log                 # Comparison with Sagynbayeva & Casey (2026): their statistic, by mass ratio among K dwarfs
 "$PYTHON" code/38_physics_numbers.py | tee outputs/38_physics_numbers.log           # Section 5.2, Summary: tidal times, sample size
