@@ -1,5 +1,10 @@
 """Download the Gaia DR4 binary sample of Sagynbayeva & Casey (2026, arXiv:2612.22823) and reduce it to their hosts.
 
+The detection-ratio method, the sample selection and every definition used here are those of S. Sagynbayeva &
+A. R. Casey (2026), "Starspots reveal spin-orbit alignment in binaries", https://arxiv.org/abs/2612.22823 . This script
+only reproduces their analysis; the method is theirs and differs from ours (Theil-Sen slope of TESS amplitude residuals
+with a forward model).
+
 Their selection (Section 2.1):
   1. nss_two_body_orbit solutions of type Orbital or AstroSpectroSB1, orbit significance > 10, G < 15, BP-RP >= 0.6
   2. inside the colour-magnitude region searched by the DR4 rotation pipeline (Distefano et al. 2026, Sect. 2.1),

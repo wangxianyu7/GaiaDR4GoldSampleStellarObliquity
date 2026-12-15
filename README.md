@@ -69,6 +69,19 @@ flowchart TD
 To see these steps run on the real data in a few minutes, open [`notebooks/walkthrough.ipynb`](notebooks/walkthrough.ipynb);
 for the forward model alone, [`notebooks/forward_model.ipynb`](notebooks/forward_model.ipynb).
 
+## Comparison with Sagynbayeva & Casey (2026)
+
+S. Sagynbayeva & A. R. Casey, "Starspots reveal spin-orbit alignment in binaries" ([arXiv:2612.22823](https://arxiv.org/abs/2612.22823)),
+introduced a different test of spin–orbit alignment with *Gaia* DR4: among about 9 × 10⁵ astrometric binaries, they compare how
+often hosts in face-on and edge-on orbits are detected as spotted rotational variables in the DR4 rotation-modulation
+catalogue, relative to peers of the same colour, magnitude, parallax and orbit significance. The method, the sample and all
+definitions are theirs, and the credit for them is theirs. Our Letter uses a different approach (the Theil–Sen slope of TESS
+amplitude residuals against orbital inclination, translated into an obliquity dispersion with a forward model).
+
+`code/43_fetch_sc_sample.py` and `code/44_sc_comparison.py` reproduce their analysis exactly (928,433 hosts and 34,946 variable
+hosts, as in their paper; detection ratio 0.845 against their 0.863), and then apply their statistic to K dwarfs in two bins
+of mass ratio (q from `nss_masses`): 0.88 for q < 0.5 and 0.63 for q ≥ 0.5.
+
 ## Review
 
 Independent checks are welcome, including AI-assisted reviews. `REVIEW_PROMPT.md` gives a ready-to-use prompt; please post

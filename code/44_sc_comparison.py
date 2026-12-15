@@ -1,6 +1,11 @@
 """Comparison with Sagynbayeva & Casey (2026, arXiv:2612.22823): their statistic on their Gaia DR4 binaries, and its
 dependence on the mass ratio among K dwarfs.
 
+The detection-ratio method, the sample selection and every definition used here are those of S. Sagynbayeva &
+A. R. Casey (2026), "Starspots reveal spin-orbit alignment in binaries", https://arxiv.org/abs/2612.22823 . This script
+only reproduces their analysis; the method is theirs and differs from ours (Theil-Sen slope of TESS amplitude residuals
+with a forward model).
+
 Their method (Sections 2-3), reproduced exactly:
   * variable host: in the Gold sample of the Distefano et al. (2026) classification script (more than 2 valid segments, or
     exactly 2 with |best period - whole-series period| / best period > 0.2), rotation period 1-25 d, mean amplitude < 0.1 mag
